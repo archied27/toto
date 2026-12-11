@@ -91,10 +91,7 @@ export default function DotsIndicator({
 
     return (
         <div
-            className={[
-                "fixed left-1/2 -translate-x-1/2 z-50",
-                "bottom-10",
-            ].join(" ")}
+            className="fixed bottom-[calc(env(safe-area-inset-bottom)+0.75rem)] left-1/2 z-50 flex -translate-x-1/2 justify-center"
         >
             <button
                 type="button"

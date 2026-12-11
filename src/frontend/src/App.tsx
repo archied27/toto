@@ -49,6 +49,7 @@ function AppInner({ pages }: { pages: AppPage[] }) {
 
   const anyOverlayOpen = isCommandBar || isAgentTools
   const isLandscape = orientation === 'landscape'
+  const isDashboardPage = pages[currentIndex]?.id === 'dashboard'
 
   // Tap: open CommandBar if nothing's open, otherwise close whatever IS open
   const handleTap = () => {
@@ -67,7 +68,7 @@ function AppInner({ pages }: { pages: AppPage[] }) {
   }
 
   return (
-    <div className="dark h-full bg-background flex flex-col">
+    <div className="dark flex h-full min-h-0 flex-col overflow-hidden bg-background">
       {isCommandBar && (
         <CommandBar onClose={() => setIsCommandBar(false)} longComponent={longSlot?.component} />
       )}
@@ -75,7 +76,8 @@ function AppInner({ pages }: { pages: AppPage[] }) {
         <AgentToolsPanel onClose={() => setIsAgentTools(false)} open={isAgentTools} />
       )}
       <div
-        className={`flex-1 min-h-0 transition-all duration-300 ease-in-out
+        className={`min-h-0 flex-1 transition-[filter] duration-300 ease-in-out
+        ${isDashboardPage && !isLandscape ? 'pb-12' : ''}
         ${anyOverlayOpen ? 'blur-sm brightness-50 pointer-events-none select-none' : ''}`}
       >
         {isLandscape ? (
@@ -126,7 +128,7 @@ function AppContent() {
 
 function App() {
   return (
-    <div className="dark h-screen bg-background pt-[env(safe-area-inset-top)]">
+    <div className="dark flex h-dvh min-h-0 flex-col overflow-hidden bg-background pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
       <WebSocketProvider url={`wss://${window.location.host}/ws`}>
         <AppContent />
       </WebSocketProvider>

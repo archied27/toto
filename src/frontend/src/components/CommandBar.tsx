@@ -215,7 +215,7 @@ export default function CommandBar({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col justify-between pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
+    <div className="fixed inset-0 z-50 flex flex-col justify-between bg-background text-foreground pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
       <div className="flex-1 overflow-y-auto px-4 {isCompanionMode ? 'pt-2' : 'pt-4'}">
         {/* Close button in companion mode only */}
         {isCompanionMode && (

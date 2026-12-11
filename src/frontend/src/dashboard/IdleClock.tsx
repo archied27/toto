@@ -19,8 +19,8 @@ export default function IdleClock({ weather }: { weather: WeatherData | null })
     const current = weather?.current_weather;
 
     return (
-        <div className="flex items-center justify-center h-full">
-            <div className="flex flex-col items-center pt-3 pb-2 -translate-y-20">
+        <div className="flex flex-1 min-h-0 items-center justify-center">
+            <div className="flex flex-col items-center">
                 <span className="text-[18px] font-normal text-muted-foreground">
                     {time.toLocaleDateString("en-GB", {
                         weekday: "short",

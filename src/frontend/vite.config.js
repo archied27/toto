@@ -54,8 +54,8 @@ export default defineConfig(({ command }) => ({
     ],
     server: command === 'serve' ? {
         https: {
-            key: fs.readFileSync('../certs/archlinux.tail802449.ts.net.key'),
-            cert: fs.readFileSync('../certs/archlinux.tail802449.ts.net.crt'),
+            key: fs.readFileSync(path.resolve(__dirname, '../../certs/archlinux.tail802449.ts.net.key')),
+            cert: fs.readFileSync(path.resolve(__dirname, '../../certs/archlinux.tail802449.ts.net.crt')),
         },
         host: '0.0.0.0',
         hmr: {
@@ -64,7 +64,7 @@ export default defineConfig(({ command }) => ({
             clientPort: 5173
         },
         watch: {
-            ignored: ['**/.env', '**/certs/**', path.resolve(__dirname, '../certs/**'),]
+            ignored: ['**/.env', '**/certs/**', path.resolve(__dirname, '../../certs/**'),]
         }
     } : {}
 }));

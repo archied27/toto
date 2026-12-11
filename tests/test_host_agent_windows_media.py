@@ -35,6 +35,32 @@ def load_module():
 
 
 class HostAgentWindowsMediaTests(unittest.TestCase):
+    def test_browser_media_url_parser_supports_cinejoy_and_movy(self):
+        module = load_module()
+
+        self.assertEqual(
+            module.parse_browser_media_url("https://cinejoy.pk/watch/tv/2710/7/11"),
+            {
+                "media_type": "series",
+                "tmdb_id": 2710,
+                "season_number": 7,
+                "episode_number": 11,
+            },
+        )
+        self.assertEqual(
+            module.parse_browser_media_url("https://cinejoy.pk/watch/movie/609681"),
+            {"media_type": "movie", "tmdb_id": 609681},
+        )
+        self.assertEqual(
+            module.parse_browser_media_url("https://www.movy.sx/tv/1413/1/2?play=true"),
+            {
+                "media_type": "series",
+                "tmdb_id": 1413,
+                "season_number": 1,
+                "episode_number": 2,
+            },
+        )
+
     def test_media_agent_exposes_typed_capability(self):
         module = load_module()
 
@@ -133,6 +159,48 @@ class HostAgentWindowsMediaTests(unittest.TestCase):
         movie, series = asyncio.run(run())
         self.assertEqual(movie, {"kind": "movie", "id": 278})
         self.assertEqual(series, {"kind": "series", "id": 318325})
+
+    def test_media_controller_watchlist_routes_to_database(self):
+        from app.plugins.media.controller.controller import MediaController
+
+        class FakeMediaDb:
+            def __init__(self):
+                self.items = []
+
+            async def get_watchlist(self):
+                return list(self.items)
+
+            async def add_to_watchlist(self, media_type, tmdb_id):
+                self.items.append({"media_type": media_type, "tmdb_id": tmdb_id})
+
+            async def remove_from_watchlist(self, media_type, tmdb_id):
+                self.items = [
+                    item for item in self.items
+                    if (item["media_type"], item["tmdb_id"]) != (media_type, tmdb_id)
+                ]
+
+            async def is_in_watchlist(self, media_type, tmdb_id):
+                return any(
+                    (item["media_type"], item["tmdb_id"]) == (media_type, tmdb_id)
+                    for item in self.items
+                )
+
+        controller = MediaController(types.SimpleNamespace(db_manager=None))
+        controller.media_db = FakeMediaDb()
+
+        async def run():
+            await controller.add_to_watchlist("movie", 550)
+            listed = await controller.get_watchlist()
+            status = await controller.check_watchlist_status("movie", 550)
+            removed = await controller.remove_from_watchlist("movie", 550)
+            remaining = await controller.get_watchlist()
+            return listed, status, removed, remaining
+
+        listed, status, removed, remaining = asyncio.run(run())
+        self.assertEqual(listed, [{"media_type": "movie", "tmdb_id": 550}])
+        self.assertEqual(status, {"in_watchlist": True})
+        self.assertEqual(removed, {"status": "success"})
+        self.assertEqual(remaining, [])
 
 
 if __name__ == "__main__":

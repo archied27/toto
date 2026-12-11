@@ -1,103 +1,102 @@
 # Toto
 
-## What it is?
-Toto is a personal home assistant driven by an event-focused architecture. It houses plugins which provide the actual functionality.
+Toto is a local-first personal assistant and media dashboard. A FastAPI backend discovers self-contained plugins and coordinates commands, device agents, and live state. A React + TypeScript web app brings those capabilities together in a dashboard, plugin pages, and a streaming command bar.
 
 ## Demo
-This is a short demo showcasing Toto's current state
 
-<img src="/docs/Toto-Demo.gif" height="750"/>
+https://github.com/user-attachments/assets/f59e0a4d-efef-4b83-98f6-47815adaca0b
 
-## Features
-The architecture provides many useful features in which the plugins use and are used to manage plugins
+## What Toto Does
 
-- **Event Bus**
-    
-    This provides the ability for plugins to communicate with each other. It uses a pub sub methodology, in which they can send out event messages e.g `task.created` which can have optional data, and then can also subscribe to messages, so a calendar plugin could have on `task.created` create a calendar event for it.
+- **One assistant across plugins and devices.** Ask about tasks, weather, habits, calendar events, media, Spotify, or current information from the web. The general LLM can combine results from multiple tools in one response.
+- **A two-stage command path.** A classifier routes clear plugin requests to typed intent handlers and a local slot extractor. Uncertain requests, or requests made with the command bar's LLM mode enabled, go to the general LLM with tools.
+- **Streaming and controlled writes.** Answers and tool progress stream into the UI. Plugin writes pause for user confirmation before they run; connected-device tools can also declare that confirmation is required.
+- **Connected device agents.** A WebSocket agent protocol lets connected devices publish their available capabilities as live LLM tools. Toto includes a laptop agent; other clients can use the same protocol.
+- **A local-first data store.** Plugin data is kept in plugin-owned SQLite tables in Toto's local database. Integrations such as Google Calendar, Spotify, and the configured general LLM still communicate with their respective services.
+- **Live dashboard state.** Backend state and plugin events are broadcast to connected browsers over WebSockets.
+- **Deterministic dates.** The LLM copies date phrases from a request; backend date parsing resolves them. Calendar arithmetic is not delegated to the model.
+- **Focus notifications.** Task focus timers can send browser push notifications when a focus period transitions to a break and when a break ends.
 
-- **Command Endpoint**
+## Assistant And Tool System
 
-    This is where the command bar is used. Each plugin provides possible commands via `IntentSpec`s — examples, a description, and a Pydantic slot schema. An intent classifier (sentence embeddings + cosine similarity) selects one (or none). When confidence is high enough (≥ 0.7), a lightweight local LLM (the **Extractor**) fills the intent's slot schema and the plugin handles it directly. When confidence is low, or the command is explicitly routed to the LLM, it falls back to a cloud-based **GeneralLLM** that reasons and calls plugin tools in a streaming tool loop (writes pause for user confirmation). See the [LLM architecture doc](docs/llm-architecture.md).
+The command bar has two paths, both handled by the backend's `CommandRouter`:
 
-- **Websocket Manager**
+1. In normal mode, an intent classifier compares a request with plugin examples. A confident match uses that plugin's typed slot schema and handler. The local extractor fills structured fields such as task title or date phrase.
+2. A request the classifier is unsure about falls through to the general LLM. The command bar's explicit LLM mode goes directly there.
 
-    This is built on the event bus and it 'subscribes' to messages to then broadcast to all clients connected to the websocket.
+The general LLM can answer questions and call read or write tools provided by plugins and currently connected agents. Tools return results to the model, which can use them to answer or make a subsequent tool call. The streaming loop allows up to five rounds of tool calls. Web search is available for current information; the assistant is prompted to use live tool results and include a concise source summary.
 
-- **Plugin Manager**
+Tool definitions come from the same `IntentSpec` declarations used for plugin commands. That keeps intent names, descriptions, argument schemas, and write behavior aligned across classification, extraction, tool calling, and the UI. Navigation intents stay in the frontend rather than being exposed as LLM tools.
 
-    This loads all plugins - sets them up, forwards their websocket events to the websocket manager, loading their routes, etc. It automatically discovers them in the `/plugin` folder, using their `plugin.py` file.
+Read tools run immediately. A plugin intent declared as a write pauses the stream and opens a confirmation dialog; only an affirmative response executes it. A declined or timed-out write is not run, and the model is told it was declined. Tool progress, returned results, and the streamed answer appear together in the command interface.
 
-- **Scheduler**
+See [LLM architecture](docs/architecture/llm.md) for the routing and streaming details.
 
-    This allows for tasks to be scheduled to be completed at a certain time, it also allows for cron style recurring tasks.
+## Device Agents
 
-- **Background Worker**
+Agents connect outbound to the backend at `/agent/ws`, which works for devices that cannot accept inbound connections. On registration, an agent reports its device identity and capability definitions, including descriptions and JSON parameter schemas. Toto exposes connected capabilities as namespaced tools such as `device__laptop__get_volume`; the available device tools are refreshed as agents connect and disconnect. Dispatches are correlated to their originating requests and return through the agent's WebSocket.
 
-    This allows for long tasks to work in the background and not block other functionality, for example, running a ML algorithm would be done here.
+Agent tools participate in the same LLM tool loop as plugin tools. Capabilities that set `requires_confirmation` or the legacy `write` flag use the command bar's write-confirmation flow. The `/agents` endpoint and Agent Tools panel show connected devices and provide a form for invoking their tools directly.
 
-- **Database Manager**
+The included [laptop agent](src/agents/laptop-agent.py) currently exposes capabilities for:
 
-    This allows for use of the database, in which all plugins use the same `toto.db` file, but have their own tables, using a naming convention `[plugin]_table`, so `tasks_labels` would be a table belonging to the tasks plugin.
+- Inspecting open Hyprland windows, and closing a selected window with confirmation.
+- Reading and setting system volume.
+- Running configured laptop routines from `src/agents/scripts/`.
+- Opening a URL in Firefox and locking the screen.
+- Listing and refreshing its media library, playing media, and controlling playback including pause, seek, volume, fullscreen, and stop.
+- Opening supported browser media streams through the browser bridge.
 
-- **State Manager**
+The laptop agent is intended for its configured Linux desktop environment. Agent connections require `AGENT_SHARED_SECRET` to be set on the backend and client. Set `TOTO_BACKEND_URL` on the agent to the backend's `wss://.../agent/ws` or `ws://.../agent/ws` address. The agent implementation and protocol live in `src/agents/` and `src/backend/app/core/agent_registry.py`.
 
-    This is a data store where each plugin provides their state slice, which includes their dashboard and page priority (more below), as well as some data which provides an overview of what is happening at a time.
+With the backend dependencies installed and `AGENT_SHARED_SECRET` configured in `src/backend/.env`, start the included agent from the repository root with:
 
-- **Dynamic Dashboard and Page Ordering**
-
-    This is where dashboard widgets and page ordering is dynamically chosen based on each plugin's priority, and is forwarded to the frontend using the websocket. This allows for the most useful plugins' information to be more present at a certain time.
-
-- **Device Agents**
-
-    A device agent (`src/agents/`) can connect over its own websocket and is coordinated through the agent registry, enabling interaction with the physical devices it runs on.
-
-- **Deterministic Dates**
-
-    LLMs are never asked to do calendar math. Slots accept verbatim phrases ("Friday", "tomorrow") and `app/core/dates.py` converts them deterministically.
-
-## Tech Stack
-**Backend**
-
-This uses a FastAPI backend (written in python), using pydantic models for request shapes. The database uses SQLite.
-
-**Frontend**
-
-The frontend is designed to be mobile-first, particularly on a PWA. It uses **React** (with typescript), **shadcn** components and **TailwindCSS**
-
-**Network**
-
-I use Tailscale to access this from anywhere, and also rely on this to provide privacy and security.
+```sh
+python src/agents/laptop-agent.py
+```
 
 ## Plugins
 
-### Weather
-The weather plugin provides a 14 day forecast (from open meteo) of precipitation, temperature, uv and grass pollen (useful to me particularly)
+- **Tasks:** Organize work into lists and labels; add, schedule, reschedule, and review tasks by date, status, list, or label. Focus timers track work sessions, short and long breaks, and focus statistics.
+- **Weather:** View current conditions and forecasts by date or range, including precipitation, UV, and pollen information.
+- **Media:** Search movies and series, see continue-watching items, and play or control media on connected agents. The laptop agent supports local-library playback and supported browser streams.
+- **Web:** Search the web for current information. Search results are returned to the assistant as tool data for a grounded response.
+- **Habits:** Create recurring habits, record or undo completions, review streaks and progress, and pause, resume, or complete a habit.
+- **Calendar:** Browse day and week views, connect Google Calendar, and synchronize calendar events. The assistant can read upcoming events from the connected calendar.
+- **Spotify:** View current playback and control play, pause, next, and previous track. The plugin also includes saved-album clusters in its page.
 
-### Tasks
-The tasks plugin provides adding scheduled tasks with to do dates as well as due dates, which I find fits the way I work cleanly. It is kept minimalist to features I want, which include a list, and multiple labels, a title and a description. Each task is logged which will in future be used by an AI as context.
+Plugins own their backend routes, command handlers, state, and SQLite tables. Frontend manifests register each plugin's page, dashboard widgets, icon, and command-result renderers.
 
-### Media
-The media plugin controls playback through mpv and searches for movies and TV shows via TMDB, so media can be searched and played from Toto.
+## Getting Started
 
-### Web
-The web plugin provides web search (via ddgs) so the command bar and the LLM can answer questions that need up-to-date information.
+The full-stack launcher starts the frontend and backend in side-by-side tmux panes:
 
-### Calendar
-The calendar plugin provides a Toto-native day/week calendar backed by a local
-cache of Google Calendar events. It syncs all calendars for one Google account,
-lets the view filter which calendars are visible, and routes Toto-created event
-changes back to Google. See the [calendar plugin plan](docs/calendar-plugin-plan.md)
-for the integration design and current setup decisions.
+```sh
+./start.sh
+```
+
+The launcher expects the development environment and TLS certificates referenced by `start.sh` and `src/frontend/vite.config.ts` to be present. To run the frontend independently:
+
+```sh
+cd src/frontend
+npm ci
+npm run dev
+```
+
+Frontend checks:
+
+```sh
+npm run build
+npm run lint
+```
+
+The backend reads configuration from `src/backend/.env`. Python dependencies are listed in `src/backend/requirements.txt`; additional environment notes are in [CLAUDE.md](CLAUDE.md#environment).
+
+## Integrations
 
 ### Spotify
-The Spotify plugin shows the currently playing track and device, supports
-playback controls, and can sync saved albums into local Albumify-style clusters.
-Clusters are stored in Toto's database, browsable from the Spotify page, and
-clicking an album starts it on the linked Spotify account.
 
-To configure it, create an app in the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard),
-add the exact redirect URI `http://localhost:8000/spotify/oauth/callback`, and
-set these values in `src/backend/.env`:
+Create an app in the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard), register the exact redirect URI `http://localhost:8000/spotify/oauth/callback`, and add these values to `src/backend/.env`:
 
 ```env
 SPOTIFY_CLIENT_ID=your_client_id
@@ -105,32 +104,24 @@ SPOTIFY_CLIENT_SECRET=your_client_secret
 SPOTIFY_REDIRECT_URI=http://localhost:8000/spotify/oauth/callback
 ```
 
-The Spotify account must have an active Spotify playback device. Spotify
-Premium is required for Web API playback control.
+Playback control requires an active Spotify playback device and Spotify Premium.
 
-## To Do
-### Plugins
-- [ ] Calendar
-- [ ] Gym Tracker
-- [ ] Finance Tracker
-- [x] Spotify Integration
-- [x] Habits
-- [x] Media (movies and tv shows)
-- [ ] Sheet Music Manager (automatic downloads and progression)
-- [x] Focus/Pomodoro
-- [ ] Recipe Tracker
-- [ ] Timers
+### Google Calendar
 
-### General
-- [ ] Push Notifications
-- [x] Intent Classifier for command bar with LLM extraction and fallback
-- [x] LLM tool calling (cloud general LLM with tool loop + write confirmation)
-- [x] Web search
+Configure Google Calendar OAuth in Google Cloud and set `GOOGLE_CALENDAR_CLIENT_ID`, `GOOGLE_CALENDAR_CLIENT_SECRET`, and `GOOGLE_CALENDAR_REDIRECT_URI` in `src/backend/.env`. Connect the account from Toto's calendar page. Synced calendar data is cached in Toto's local database.
 
-### Future Upgrades
+### General LLM
 
-**Embedded Systems**
+The general LLM uses OmniRoute through its OpenAI-compatible API for fallback reasoning and tool calls. Unlike the local extractor, those requests are sent to the configured provider. Set `OMNIROUTE_BASE_URL` and `OMNIROUTE_API_KEY` in the backend environment; the model is selected in backend code. Do not enable LLM mode with sensitive prompts unless the configured provider is appropriate for that data.
 
-I would like in the future to include embedded systems into this which would integrate a more physical interaction with it.
+## Project Map
 
-An idea is to add an alarm clock, in which the time to wake up is determined by Toto (the backend)
+```text
+src/backend/   FastAPI app, shared services, and backend plugins
+src/frontend/  React app, shared components, and frontend plugins
+src/agents/    Device-agent clients, browser bridge, and laptop routines
+docs/          Architecture notes, plans, plugin docs, and archived notes
+tests/         Automated tests
+```
+
+See the [documentation index](docs/README.md) for maintained docs and [LLM architecture](docs/architecture/llm.md) for more detail on commands and tool calls. [CLAUDE.md](CLAUDE.md) describes the project structure and development conventions.

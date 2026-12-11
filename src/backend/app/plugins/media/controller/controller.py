@@ -218,16 +218,9 @@ class MediaController:
                 continue
 
     async def _get_cached_tmdb_details(self, media_type: str, tmdb_id: int):
-        if await self.media_db.has_item(media_type, tmdb_id):
+        if self.media_db is None:
             return None
-
-        try:
-            details = await self.get_item(media_type, tmdb_id)
-        except Exception:
-            return None
-        if details is not None:
-            await self.media_db.upsert_item(media_type, tmdb_id, details)
-        return details
+        return await self.get_item(media_type, tmdb_id)
 
     async def search(self, query: str, media_type: str = "all"):
         """
@@ -248,10 +241,39 @@ class MediaController:
         return await self.tmdb.get_series_details(id)
 
     async def get_item(self, media_type: str, tmdb_id: int):
-        """Return TMDB details for the media item route."""
+        """Return cached TMDB details, fetching and caching them on a miss."""
         normalized_type = (media_type or "").lower()
         normalized_type = "movie" if normalized_type in {"movie", "movies"} else "series" if normalized_type in {"series", "tv", "show"} else normalized_type
-        return await self.media_db.get_item(normalized_type, tmdb_id)
+        if self.media_db is not None:
+            cached = await self.media_db.get_item(normalized_type, tmdb_id)
+            if cached is not None:
+                return cached
+
+        if normalized_type == "movie":
+            details = await self.get_movie_details(tmdb_id)
+        elif normalized_type == "series":
+            details = await self.get_series_details(tmdb_id)
+        else:
+            return None
+
+        if details is not None and self.media_db is not None:
+            await self.media_db.upsert_item(normalized_type, tmdb_id, details)
+        return details
+
+    async def get_watchlist(self):
+        return await self.media_db.get_watchlist()
+
+    async def add_to_watchlist(self, media_type: str, tmdb_id: int):
+        await self.media_db.add_to_watchlist(media_type, tmdb_id)
+        return {"status": "success"}
+
+    async def remove_from_watchlist(self, media_type: str, tmdb_id: int):
+        await self.media_db.remove_from_watchlist(media_type, tmdb_id)
+        return {"status": "success"}
+
+    async def check_watchlist_status(self, media_type: str, tmdb_id: int):
+        in_watchlist = await self.media_db.is_in_watchlist(media_type, tmdb_id)
+        return {"in_watchlist": in_watchlist}
 
     async def _resolve_series_resume(self, tmdb_id: int) -> tuple[int, int, int] | None:
         """

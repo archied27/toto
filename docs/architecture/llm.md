@@ -132,9 +132,9 @@ descriptions, not the model's whims.
 
 ## External devices (planned, not built)
 
-`docs/agent-registry.md` is a design plan (status: not implemented) to let the LLM
-call tools on connected devices (laptop, phone, ESP32) that dial **out** to the
-backend over `/agent/ws`. Key locked-in decisions: the LLM tool list must be
+The [agent tools panel plan](../plans/agent-tools-panel.md) describes the planned UI
+for tools exposed by connected devices (laptop, phone, ESP32) that dial **out** to
+the backend over `/agent/ws`. Key design decisions: the LLM tool list must be
 **recomputed live** from currently-connected devices (never cached); device
 capabilities get a `write` flag that flows through the **same confirm-write gate**
 as plugin writes; integrates additively into `CommandRouter` via a

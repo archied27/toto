@@ -118,7 +118,7 @@ interface PluginManifest {
 
 Exported from `src/frontend/src/plugins/index.ts` as `plugins` array.
 
-### LLM Architecture (see `docs/llm-architecture.md`)
+### LLM Architecture (see `docs/architecture/llm.md`)
 
 **Two LLMs, separate roles:**
 
@@ -169,7 +169,7 @@ Exported from `src/frontend/src/plugins/index.ts` as `plugins` array.
 
 ## Useful References
 
-- `docs/llm-architecture.md` — detailed LLM/tool-calling design
+- `docs/architecture/llm.md` — detailed LLM/tool-calling design
 - `docs/plugins/tasks/overview.md` — tasks plugin data model
 - `src/backend/app/schemas/base_command.py` — `IntentSpec`, `CommandResult`, `MatchResult`
 - `src/backend/app/schemas/base_plugin.py` — `BasePlugin` abstract class
