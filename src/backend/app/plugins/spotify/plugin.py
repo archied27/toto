@@ -23,8 +23,11 @@ class SpotifyPlugin(BasePlugin):
             "CREATE TABLE IF NOT EXISTS spotify_account (id INTEGER PRIMARY KEY CHECK (id = 1), access_token TEXT, refresh_token TEXT, expires_at TEXT)"
         )
         await core.db_manager.execute(
-            "CREATE TABLE IF NOT EXISTS spotify_albums (id TEXT PRIMARY KEY, name TEXT NOT NULL, artist TEXT NOT NULL, release_date TEXT, popularity INTEGER, avg_duration REAL, genres TEXT NOT NULL, cover_image TEXT, cluster INTEGER NOT NULL DEFAULT -1)"
+            "CREATE TABLE IF NOT EXISTS spotify_albums (id TEXT PRIMARY KEY, name TEXT NOT NULL, artist TEXT NOT NULL, release_date TEXT, popularity INTEGER, avg_duration REAL, genres TEXT NOT NULL, cover_image TEXT, cluster INTEGER NOT NULL DEFAULT -1, to_listen INTEGER NOT NULL DEFAULT 0)"
         )
+        album_columns = await core.db_manager.fetch_all("PRAGMA table_info(spotify_albums)")
+        if not any(column["name"] == "to_listen" for column in album_columns):
+            await core.db_manager.execute("ALTER TABLE spotify_albums ADD COLUMN to_listen INTEGER NOT NULL DEFAULT 0")
         await core.db_manager.execute(
             "CREATE TABLE IF NOT EXISTS spotify_cluster_names (cluster INTEGER PRIMARY KEY, name TEXT NOT NULL)"
         )
@@ -89,7 +92,7 @@ class SpotifyPlugin(BasePlugin):
         for album in albums:
             album["cluster"] = labels[album["id"]]
             await self.core.db_manager.execute(
-                "INSERT OR REPLACE INTO spotify_albums (id, name, artist, release_date, popularity, avg_duration, genres, cover_image, cluster) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO spotify_albums (id, name, artist, release_date, popularity, avg_duration, genres, cover_image, cluster) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET name = excluded.name, artist = excluded.artist, release_date = excluded.release_date, popularity = excluded.popularity, avg_duration = excluded.avg_duration, genres = excluded.genres, cover_image = excluded.cover_image, cluster = excluded.cluster",
                 [album["id"], album["name"], album["artist"], album["release_date"], album["popularity"], album["avg_duration"], ",".join(album["genres"]), album["cover_image"], album["cluster"]],
             )
             await self.core.db_manager.execute("DELETE FROM spotify_album_tags WHERE album_id = ?", [album["id"]])
@@ -113,6 +116,54 @@ class SpotifyPlugin(BasePlugin):
             row["genres"] = [genre for genre in row["genres"].split(",") if genre]
         return grouped_albums(rows, await self.cluster_names())
 
+    async def albums(self, status: str = "all"):
+        if status not in {"all", "to_listen", "listened"}:
+            raise ValueError("Status must be all, to_listen, or listened")
+        query = "SELECT * FROM spotify_albums"
+        if status == "to_listen":
+            query += " WHERE to_listen = 1"
+        elif status == "listened":
+            query += " WHERE to_listen = 0"
+        query += " ORDER BY artist, name"
+        rows = [dict(row) for row in await self.core.db_manager.fetch_all(query)]
+        for row in rows:
+            row["genres"] = [genre for genre in row["genres"].split(",") if genre]
+            row["to_listen"] = bool(row["to_listen"])
+            row["in_library"] = True
+        return rows
+
+    async def add_album_to_library(self, album_id: str):
+        album = await self.client.album(album_id)
+        await self.client.save_album(album_id)
+        tracks = album.get("tracks", [])
+        avg_duration = sum(track.get("duration_ms", 0) for track in tracks) / len(tracks) if tracks else 0
+        existing = await self.core.db_manager.fetch_one("SELECT to_listen FROM spotify_albums WHERE id = ?", [album_id])
+        await self.core.db_manager.execute(
+            "INSERT INTO spotify_albums (id, name, artist, release_date, popularity, avg_duration, genres, cover_image, cluster) VALUES (?, ?, ?, ?, ?, ?, ?, ?, -1) ON CONFLICT(id) DO UPDATE SET name = excluded.name, artist = excluded.artist, release_date = excluded.release_date, popularity = excluded.popularity, avg_duration = excluded.avg_duration, genres = excluded.genres, cover_image = excluded.cover_image",
+            [album_id, album["name"], album["artist"], album["release_date"], album["popularity"], avg_duration, ",".join(album["genres"]), album["cover_image"]],
+        )
+        popularity_weight = max(0.0, min(1.0, float(album["popularity"] or 0) / 100.0))
+        for genre in album["genres"]:
+            await self.core.db_manager.execute(
+                "INSERT OR REPLACE INTO spotify_album_tags (album_id, tag, weight) VALUES (?, ?, ?)",
+                [album_id, genre, round((popularity_weight * 0.7) + 0.3, 4)],
+            )
+        await self.recluster_albums()
+        album["in_library"] = True
+        album["to_listen"] = bool(existing["to_listen"]) if existing else False
+        album["tags"] = await self.album_tags(album_id)
+        return album
+
+    async def set_listen_status(self, album_id: str, to_listen: bool):
+        await self.core.db_manager.execute(
+            "UPDATE spotify_albums SET to_listen = ? WHERE id = ?",
+            [int(to_listen), album_id],
+        )
+        row = await self.core.db_manager.fetch_one("SELECT id FROM spotify_albums WHERE id = ?", [album_id])
+        if not row:
+            raise ValueError("Album not found in your Spotify library")
+        return {"id": album_id, "to_listen": bool(to_listen)}
+
     async def rename_cluster(self, cluster_id: int, name: str):
         name = name.strip()
         if not name:
@@ -130,6 +181,8 @@ class SpotifyPlugin(BasePlugin):
         rows = [dict(row) for row in await self.core.db_manager.fetch_all("SELECT * FROM spotify_albums WHERE cluster = ? ORDER BY artist, name", [cluster_id])]
         for row in rows:
             row["genres"] = [genre for genre in row["genres"].split(",") if genre]
+            row["to_listen"] = bool(row["to_listen"])
+            row["in_library"] = True
         return rows
 
     async def refresh(self):
@@ -201,7 +254,9 @@ class SpotifyPlugin(BasePlugin):
 
     async def album_detail(self, album_id: str):
         album = await self.client.album(album_id)
-        row = await self.core.db_manager.fetch_one("SELECT genres, popularity, cluster FROM spotify_albums WHERE id = ?", [album_id])
+        row = await self.core.db_manager.fetch_one("SELECT genres, popularity, cluster, to_listen FROM spotify_albums WHERE id = ?", [album_id])
+        album["in_library"] = row is not None
+        album["to_listen"] = bool(row["to_listen"]) if row else False
         if row:
             tag_rows = await self.core.db_manager.fetch_all(
                 "SELECT tag, weight FROM spotify_album_tags WHERE album_id = ? ORDER BY weight DESC, tag ASC",
@@ -243,6 +298,8 @@ class SpotifyPlugin(BasePlugin):
                 "artist": row["artist"],
                 "release_date": row["release_date"],
                 "cover_image": row["cover_image"],
+                "to_listen": bool(row["to_listen"]),
+                "in_library": True,
                 "weight": round(weight, 4),
             })
         return sorted(matches, key=lambda album: (-album["weight"], album["artist"].lower(), album["name"].lower()))

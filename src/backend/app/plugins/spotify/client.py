@@ -13,7 +13,7 @@ class SpotifyNotConfigured(Exception):
 
 class SpotifyClient:
     authorization_scopes = (
-        "user-read-currently-playing user-read-playback-state user-read-recently-played user-modify-playback-state user-library-read playlist-read-private playlist-read-collaborative"
+        "user-read-currently-playing user-read-playback-state user-read-recently-played user-modify-playback-state user-library-read user-library-modify playlist-read-private playlist-read-collaborative"
     )
 
     def __init__(self, db):
@@ -101,6 +101,9 @@ class SpotifyClient:
             if not page.get("next"):
                 return albums
             offset += len(page.get("items", []))
+
+    async def save_album(self, album_id: str) -> None:
+        await self.request("PUT", "/me/albums", params={"ids": album_id})
 
     async def playlists(self) -> list[dict[str, Any]]:
         playlists = []

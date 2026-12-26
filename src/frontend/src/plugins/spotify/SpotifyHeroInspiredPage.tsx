@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { ArrowLeft, Check, Laptop2, LoaderCircle, Pencil, Play, RefreshCw, Search, Shuffle, Smartphone, WifiOff, X } from "lucide-react";
+import { ArrowLeft, Bookmark, BookmarkCheck, Check, KeyRound, Laptop2, Library, LoaderCircle, Pencil, Play, RefreshCw, Search, Shuffle, Smartphone, WifiOff, X } from "lucide-react";
 import { apiFetch } from "@/hooks/api";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -12,7 +12,7 @@ import { SpotifyHeroWidget } from "./SpotifyPage";
 interface Track { is_playing: boolean; track: string; artists: string; album: string; album_image?: string | null; device?: string | null; device_type?: string | null }
 interface Device { id: string; name: string; type: string; is_active: boolean }
 interface State { connected: boolean; current: Track | null }
-interface Album { id: string; name: string; artist: string; cover_image?: string | null; release_date?: string | null }
+interface Album { id: string; name: string; artist: string; cover_image?: string | null; release_date?: string | null; to_listen?: boolean; in_library?: boolean }
 interface Cluster { id: number; name: string; count: number; cover_image?: string | null }
 interface AlbumTag { name: string; weight: number }
 interface AlbumDetail extends Album { tags?: AlbumTag[]; tracks: Array<{ id: string | null; name: string; duration_ms: number; track_number: number; explicit: boolean }> }
@@ -24,6 +24,7 @@ interface SearchResults { tracks: Result[]; albums: Result[]; playlists: Result[
 interface Collection { kind: "Tag" | "Collection"; title: string; albums: Album[] }
 
 type ContentTab = "albums" | "playlists" | "search";
+type AlbumFilter = "all" | "to_listen" | "listened";
 type SearchTab = keyof SearchResults;
 type SheetName = "album" | "playlist" | "devices" | null;
 
@@ -39,10 +40,12 @@ export function SpotifyHeroInspiredPage() {
     const [state, setState] = useState<State | null>(null);
     const [devices, setDevices] = useState<Device[]>([]);
     const [clusters, setClusters] = useState<Cluster[]>([]);
+    const [libraryAlbums, setLibraryAlbums] = useState<Album[]>([]);
     const [playlists, setPlaylists] = useState<Playlist[]>([]);
     const [queue, setQueue] = useState<Result[]>([]);
 
     const [tab, setTab] = useState<ContentTab>("albums");
+    const [albumFilter, setAlbumFilter] = useState<AlbumFilter>("all");
     const [query, setQuery] = useState("");
     const [results, setResults] = useState<SearchResults | null>(null);
     const [searchTab, setSearchTab] = useState<SearchTab>("tracks");
@@ -142,6 +145,29 @@ export function SpotifyHeroInspiredPage() {
         const albums = await apiFetch<(Album & { weight?: number })[]>(`/spotify/albums/by-tag/${encodeURIComponent(name)}`);
         setCollection({ kind: "Tag", title: name, albums: albums.sort((a, b) => (b.weight ?? 0) - (a.weight ?? 0)) });
     });
+    const selectAlbumFilter = (filter: AlbumFilter) => run("Unable to load albums", async () => {
+        setAlbumFilter(filter);
+        if (filter !== "all") {
+            setLibraryAlbums(await apiFetch<Album[]>(`/spotify/albums?status=${filter}`));
+        }
+    });
+    const setListenStatus = (target: Album, toListen: boolean) => busyRun("Unable to update album status", async () => {
+        await apiFetch(`/spotify/albums/to-listen/${target.id}`, { method: "PUT", body: JSON.stringify({ to_listen: toListen }) });
+        const update = (item: Album) => item.id === target.id ? { ...item, to_listen: toListen, in_library: true } : item;
+        setLibraryAlbums((items) => items.map(update).filter((item) => albumFilter === "all" || (albumFilter === "to_listen") === item.to_listen));
+        setCollection((current) => current && { ...current, albums: current.albums.map(update) });
+        setAlbum((current) => current?.id === target.id ? { ...current, to_listen: toListen, in_library: true } : current);
+    });
+    const addAlbumToLibrary = (target: AlbumDetail) => busyRun("Unable to add album to your Spotify library", async () => {
+        const added = await apiFetch<AlbumDetail>(`/spotify/albums/${target.id}/library`, { method: "PUT" });
+        setAlbum(added);
+        const [updatedClusters, updatedAlbums] = await Promise.all([
+            apiFetch<Cluster[]>("/spotify/clusters"),
+            albumFilter === "all" ? Promise.resolve(libraryAlbums) : apiFetch<Album[]>(`/spotify/albums?status=${albumFilter}`),
+        ]);
+        setClusters(updatedClusters);
+        setLibraryAlbums(updatedAlbums);
+    });
     const openRandom = (albums: Album[]) => {
         if (albums.length > 0) void openAlbum(albums[Math.floor(Math.random() * albums.length)]);
     };
@@ -224,6 +250,9 @@ export function SpotifyHeroInspiredPage() {
                                 <IconButton label="Playback device" onClick={() => { void loadDevices(); setSheet("devices"); }}>
                                     <DeviceIcon type={state.current?.device_type} />
                                 </IconButton>
+                                <IconButton label="Reconnect Spotify permissions" onClick={connect}>
+                                    <KeyRound className="size-4" />
+                                </IconButton>
                                 <IconButton label="Sync albums" disabled={syncing} onClick={syncAlbums}>
                                     <RefreshCw className={cn("size-4", syncing && "animate-spin")} />
                                 </IconButton>
@@ -262,21 +291,32 @@ export function SpotifyHeroInspiredPage() {
                                     <span className="text-[13px] text-white/45">Build collections from your library</span>
                                 </button>
                             ) : (
-                                <div className="grid grid-cols-2 gap-3">
-                                    {clusters.map((cluster) => (
-                                        <ClusterCard
-                                            key={cluster.id}
-                                            cluster={cluster}
-                                            editing={editingId === cluster.id}
-                                            clusterName={clusterName}
-                                            onOpen={() => openCluster(cluster)}
-                                            onRename={() => { setEditingId(cluster.id); setClusterName(cluster.name); }}
-                                            onSaveName={() => renameCluster(cluster)}
-                                            onCancelEdit={() => setEditingId(null)}
-                                            onNameChange={setClusterName}
-                                        />
-                                    ))}
-                                </div>
+                                <>
+                                    <Segmented value={albumFilter} options={["all", "to_listen", "listened"]} onChange={(value) => void selectAlbumFilter(value)} label={(value) => value === "all" ? "Collections" : value === "to_listen" ? "To listen" : "Listened"} />
+                                    {albumFilter === "all" ? (
+                                        <div className="grid grid-cols-2 gap-3">
+                                            {clusters.map((cluster) => (
+                                                <ClusterCard
+                                                    key={cluster.id}
+                                                    cluster={cluster}
+                                                    editing={editingId === cluster.id}
+                                                    clusterName={clusterName}
+                                                    onOpen={() => openCluster(cluster)}
+                                                    onRename={() => { setEditingId(cluster.id); setClusterName(cluster.name); }}
+                                                    onSaveName={() => renameCluster(cluster)}
+                                                    onCancelEdit={() => setEditingId(null)}
+                                                    onNameChange={setClusterName}
+                                                />
+                                            ))}
+                                        </div>
+                                    ) : libraryAlbums.length === 0 ? <Empty>{albumFilter === "to_listen" ? "No albums to listen to" : "No listened albums"}</Empty> : (
+                                        <div className="grid grid-cols-2 gap-x-3 gap-y-5">
+                                            {libraryAlbums.map((item) => (
+                                                <CoverCard key={item.id} cover={item.cover_image} title={item.name} subtitle={item.artist} onOpen={() => void openAlbum(item)} onPlay={() => void playAlbum(item)} />
+                                            ))}
+                                        </div>
+                                    )}
+                                </>
                             ))}
 
                             {tab === "playlists" && (playlists.length === 0 ? <Empty>No playlists found</Empty> : (
@@ -341,6 +381,16 @@ export function SpotifyHeroInspiredPage() {
                 {album && (
                     <Sheet title={album.name} description={album.artist} cover={album.cover_image}>
                         <DetailHead cover={album.cover_image} title={album.name} subtitle={album.artist} meta={`${album.release_date || "Unknown release"} · ${album.tracks.length} tracks`} />
+                        <div className={cn("mt-4 grid gap-2", album.in_library ? "grid-cols-2" : "grid-cols-1")}>
+                            <Button variant="outline" className="h-10 min-w-0 gap-1.5 whitespace-nowrap border-white/15 bg-white/[0.05] px-2 text-[13px] text-white hover:bg-white/[0.1]" disabled={busy || album.in_library} onClick={() => void addAlbumToLibrary(album)}>
+                                {album.in_library ? <Check className="size-4 shrink-0" /> : <Library className="size-4 shrink-0" />}
+                                {album.in_library ? "In library" : "Add to library"}
+                            </Button>
+                            {album.in_library && <Button variant="outline" className="h-10 min-w-0 gap-1.5 whitespace-nowrap border-white/15 bg-white/[0.05] px-2 text-[13px] text-white hover:bg-white/[0.1]" disabled={busy} aria-pressed={Boolean(album.to_listen)} aria-label={album.to_listen ? "Remove album from to listen" : "Mark album to listen"} onClick={() => void setListenStatus(album, !album.to_listen)}>
+                                {album.to_listen ? <BookmarkCheck className="size-4 shrink-0" /> : <Bookmark className="size-4 shrink-0" />}
+                                {album.to_listen ? "To listen" : "Mark to listen"}
+                            </Button>}
+                        </div>
                         <PlayButton loading={playingId === album.id} onClick={() => playAlbum(album)}>Play album</PlayButton>
                         {album.tags && album.tags.length > 0 && (
                             <div className="-mx-5 mt-5 flex gap-1.5 overflow-x-auto px-5 [scrollbar-width:none]">
@@ -403,14 +453,14 @@ function IconButton({ label, children, ...props }: { label: string; children: Re
     return <button type="button" aria-label={label} title={label} {...props} className="flex size-9 items-center justify-center rounded-full bg-white/[0.08] text-white/70 backdrop-blur transition hover:bg-white/[0.14] hover:text-white active:scale-95 disabled:opacity-50">{children}</button>;
 }
 
-function Segmented<T extends string>({ value, options, badge, onChange }: { value: T; options: readonly T[]; badge?: (option: T) => number; onChange: (value: T) => void }) {
+function Segmented<T extends string>({ value, options, badge, label, onChange }: { value: T; options: readonly T[]; badge?: (option: T) => number; label?: (option: T) => string; onChange: (value: T) => void }) {
     return (
         <div role="tablist" className="flex rounded-[10px] bg-white/[0.06] p-0.5">
             {options.map((option) => {
                 const count = badge?.(option) ?? 0;
                 return (
                     <button key={option} type="button" role="tab" aria-selected={value === option} onClick={() => onChange(option)} className={cn("flex-1 rounded-lg py-1.5 text-[13px] font-medium capitalize transition", value === option ? "bg-white/[0.16] text-white shadow-sm" : "text-white/50")}>
-                        {option}{count > 0 && <span className="ml-1 text-white/40">{count}</span>}
+                        {label?.(option) ?? option}{count > 0 && <span className="ml-1 text-white/40">{count}</span>}
                     </button>
                 );
             })}
@@ -419,7 +469,7 @@ function Segmented<T extends string>({ value, options, badge, onChange }: { valu
 }
 
 function Group({ children, className }: { children: ReactNode; className?: string }) {
-    return <div className={cn("divide-y divide-white/[0.06] overflow-hidden rounded-2xl bg-white/[0.04] ring-1 ring-white/[0.06]", className)}>{children}</div>;
+    return <div className={cn("w-full min-w-0 divide-y divide-white/[0.06] overflow-hidden rounded-2xl bg-white/[0.04] ring-1 ring-white/[0.06]", className)}>{children}</div>;
 }
 
 function Thumb({ src, round }: { src?: string | null; round?: boolean }) {
@@ -437,7 +487,7 @@ function Row({ lead, title, subtitle, trailing, disabled, onClick }: { lead?: Re
             {trailing}
         </>
     );
-    const base = "flex w-full items-center gap-3 px-3 py-2.5 text-left";
+    const base = "flex w-full min-w-0 items-center gap-3 px-3 py-2.5 text-left";
     return onClick
         ? <button type="button" disabled={disabled} onClick={onClick} className={cn(base, "transition active:bg-white/[0.06] disabled:opacity-50")}>{content}</button>
         : <div className={base}>{content}</div>;
@@ -468,6 +518,8 @@ function CoverCard({ cover, title, subtitle, loading, disabled, onOpen, onPlay }
 /* ───────────── Tag / collection page ───────────── */
 
 function CollectionPage({ collection, playingId, onBack, onRandom, onOpen, onPlay }: { collection: Collection; playingId: string | null; onBack: () => void; onRandom: () => void; onOpen: (album: Album) => void; onPlay: (album: Album) => void }) {
+    const [filter, setFilter] = useState<AlbumFilter>("all");
+    const albums = collection.albums.filter((album) => filter === "all" || (filter === "to_listen") === Boolean(album.to_listen));
     return (
         <div className="px-5 pt-6">
             <div className="flex items-center justify-between">
@@ -478,8 +530,10 @@ function CollectionPage({ collection, playingId, onBack, onRandom, onOpen, onPla
             </div>
             <p className="mt-6 text-[13px] text-white/45">{collection.kind}</p>
             <h1 className="mb-6 text-[28px] font-bold leading-tight tracking-tight">{collection.title}</h1>
+            <Segmented value={filter} options={["all", "to_listen", "listened"]} onChange={setFilter} label={(value) => value === "all" ? "All" : value === "to_listen" ? "To listen" : "Listened"} />
+            {albums.length === 0 ? <Empty>No albums in this filter</Empty> : null}
             <div className="grid grid-cols-2 gap-x-3 gap-y-5">
-                {collection.albums.map((album) => (
+                {albums.map((album) => (
                     <CoverCard key={album.id} cover={album.cover_image} title={album.name} subtitle={album.artist} loading={playingId === album.id} onOpen={() => onOpen(album)} onPlay={() => onPlay(album)} />
                 ))}
             </div>
@@ -491,7 +545,7 @@ function CollectionPage({ collection, playingId, onBack, onRandom, onOpen, onPla
 
 function Sheet({ title, description, cover, children }: { title: string; description: string; cover?: string | null; children: ReactNode }) {
     return (
-        <DialogContent className="!bottom-0 !left-0 !top-auto !w-full !max-w-none !translate-x-0 !translate-y-0 max-h-[88dvh] overflow-y-auto overflow-x-hidden rounded-b-none rounded-t-[28px] border-x-0 border-b-0 border-t border-white/10 bg-[#111113] p-0 text-white">
+        <DialogContent className="!bottom-0 !left-1/2 !right-auto !top-auto !w-[100vw] !max-w-md !-translate-x-1/2 !translate-y-0 !grid-cols-1 min-w-0 max-h-[88dvh] overflow-y-auto overflow-x-hidden overscroll-contain rounded-b-none rounded-t-[28px] border-x-0 border-b-0 border-t border-white/10 bg-[#111113] p-0 text-white">
             {cover && (
                 <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-72 overflow-hidden">
                     <img src={cover} alt="" className="size-full scale-125 object-cover opacity-40 blur-3xl" />
@@ -499,7 +553,7 @@ function Sheet({ title, description, cover, children }: { title: string; descrip
                 </div>
             )}
             <DialogHeader className="sr-only"><DialogTitle>{title}</DialogTitle><DialogDescription>{description}</DialogDescription></DialogHeader>
-            <div className="relative px-5 pb-10 pt-6">{children}</div>
+            <div className="relative w-full min-w-0 px-5 pb-10 pt-6">{children}</div>
         </DialogContent>
     );
 }

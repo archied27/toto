@@ -29,6 +29,9 @@ class SpotifyRouter:
         self.router.add_api_route("/albums/sync", self.sync_albums, methods=["POST"])
         self.router.add_api_route("/albums/recluster", self.recluster_albums, methods=["POST"])
         self.router.add_api_route("/clusters", self.clusters, methods=["GET"])
+        self.router.add_api_route("/albums", self.albums, methods=["GET"])
+        self.router.add_api_route("/albums/to-listen/{album_id}", self.set_listen_status, methods=["PUT"])
+        self.router.add_api_route("/albums/{album_id}/library", self.add_album_to_library, methods=["PUT"])
         self.router.add_api_route("/clusters/{cluster_id}/name", self.rename_cluster, methods=["PUT"])
         self.router.add_api_route("/clusters/{cluster_id}", self.cluster, methods=["GET"])
         self.router.add_api_route("/albums/by-tag/{tag}", self.albums_by_tag, methods=["GET"])
@@ -224,6 +227,24 @@ class SpotifyRouter:
 
     async def clusters(self):
         return await self.plugin.clusters()
+
+    async def albums(self, status: str = "all"):
+        try:
+            return await self.plugin.albums(status)
+        except ValueError as error:
+            raise HTTPException(status_code=400, detail=str(error)) from error
+
+    async def set_listen_status(self, album_id: str, payload: dict = Body(...)):
+        try:
+            return await self.plugin.set_listen_status(album_id, bool(payload.get("to_listen")))
+        except ValueError as error:
+            raise HTTPException(status_code=404, detail=str(error)) from error
+
+    async def add_album_to_library(self, album_id: str):
+        try:
+            return await self.plugin.add_album_to_library(album_id)
+        except ValueError as error:
+            raise HTTPException(status_code=409, detail=str(error)) from error
 
     async def rename_cluster(self, cluster_id: int, payload: dict = Body(...)):
         try:
