@@ -39,7 +39,7 @@ export function ContinueWatchingSection({
 
           return (
             <button
-              key={`${item.media_type}-${item.id}`}
+              key={`${item.media_type}-${item.id}-${item.season_number ?? ""}-${item.episode_number ?? ""}`}
               type="button"
               className="group flex w-[8.5rem] shrink-0 flex-col text-left sm:w-36"
               onClick={() => onItemClick(item)}

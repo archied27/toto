@@ -18,7 +18,6 @@ export interface ContinueWatchingItem {
     duration_seconds: number;
     progress_seconds: number;
     last_watched: string | null;
-    file_path: string;
     // Episode-specific fields
     season_number?: number;
     episode_number?: number;
@@ -166,8 +165,16 @@ export function useContinueWatching() {
     return { continueWatching: data, loading, refetch: fetchContinueWatching };
 }
 
+export type WatchlistMediaType = "movie" | "series";
+
+export interface WatchlistActions {
+    addToWatchlist: (mediaType: WatchlistMediaType, tmdbId: number) => Promise<void>;
+    removeFromWatchlist: (mediaType: WatchlistMediaType, tmdbId: number) => Promise<void>;
+    checkWatchlistStatus: (mediaType: WatchlistMediaType, tmdbId: number) => Promise<boolean>;
+}
+
 export interface WatchlistItem {
-    media_type: "movie" | "series";
+    media_type: WatchlistMediaType;
     tmdb_id: number;
     title: string;
     poster_path?: string;
@@ -195,7 +202,7 @@ export function useWatchlist() {
         }
     }, []);
 
-    const addToWatchlist = useCallback(async (mediaType: "movie" | "series", tmdbId: number) => {
+    const addToWatchlist = useCallback(async (mediaType: WatchlistMediaType, tmdbId: number) => {
         try {
             await apiFetch("/media/watchlist", {
                 method: "POST",
@@ -207,7 +214,7 @@ export function useWatchlist() {
         }
     }, [fetchWatchlist]);
 
-    const removeFromWatchlist = useCallback(async (mediaType: "movie" | "series", tmdbId: number) => {
+    const removeFromWatchlist = useCallback(async (mediaType: WatchlistMediaType, tmdbId: number) => {
         try {
             await apiFetch(`/media/watchlist/${mediaType}/${tmdbId}`, {
                 method: "DELETE",
@@ -218,7 +225,7 @@ export function useWatchlist() {
         }
     }, [fetchWatchlist]);
 
-    const checkWatchlistStatus = useCallback(async (mediaType: "movie" | "series", tmdbId: number): Promise<boolean> => {
+    const checkWatchlistStatus = useCallback(async (mediaType: WatchlistMediaType, tmdbId: number): Promise<boolean> => {
         try {
             const result = await apiFetch<{ in_watchlist: boolean }>(`/media/watchlist/${mediaType}/${tmdbId}/status`, {
                 method: "GET",

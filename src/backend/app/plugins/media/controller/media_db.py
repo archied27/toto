@@ -147,6 +147,53 @@ class MediaDb:
         )
         return [dict(row) for row in rows]
 
+    async def get_continue_watching(self) -> list[dict[str, Any]]:
+        import json
+
+        rows = await self.db.fetch_all(
+            """WITH ranked_progress AS (
+                   SELECT p.media_type, p.tmdb_id, p.season_number, p.episode_number,
+                          p.position_seconds, p.duration_seconds, p.completed, p.last_watched,
+                          ROW_NUMBER() OVER (
+                              PARTITION BY p.media_type, p.tmdb_id
+                              ORDER BY p.last_watched DESC, p.season_number DESC,
+                                       p.episode_number DESC
+                          ) AS progress_rank
+                   FROM media_progress p
+                   WHERE p.position_seconds > 0
+               )
+               SELECT p.media_type, p.tmdb_id, p.season_number, p.episode_number,
+                      p.position_seconds, p.duration_seconds, p.last_watched,
+                      i.title, i.metadata_json
+               FROM ranked_progress p
+               LEFT JOIN media_items i
+                 ON i.media_type = p.media_type AND i.tmdb_id = p.tmdb_id
+               WHERE p.progress_rank = 1 AND p.completed = 0
+               ORDER BY p.last_watched DESC"""
+        )
+        results = []
+        for row in rows:
+            item = dict(row)
+            metadata = json.loads(item["metadata_json"]) if item["metadata_json"] else {}
+            is_movie = item["media_type"] == "movie"
+            result = {
+                "id": item["tmdb_id"],
+                "title": item["title"] or metadata.get("title") or "Unknown",
+                "poster_path": metadata.get("poster_path"),
+                "media_type": "movie" if is_movie else "episode",
+                "duration_seconds": item["duration_seconds"] or 0,
+                "progress_seconds": item["position_seconds"],
+                "last_watched": item["last_watched"],
+            }
+            if not is_movie:
+                result.update({
+                    "season_number": item["season_number"],
+                    "episode_number": item["episode_number"],
+                    "series_tmdb_id": item["tmdb_id"],
+                })
+            results.append(result)
+        return results
+
     async def save_state(self, agent_id: str, state: dict[str, Any]) -> None:
         now = state.get("updated_at") or self._now()
         season_number = state.get("season_number")

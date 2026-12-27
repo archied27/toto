@@ -263,6 +263,11 @@ class MediaController:
     async def get_watchlist(self):
         return await self.media_db.get_watchlist()
 
+    async def get_continue_watching(self):
+        if self.media_db is None:
+            return []
+        return await self.media_db.get_continue_watching()
+
     async def add_to_watchlist(self, media_type: str, tmdb_id: int):
         await self.media_db.add_to_watchlist(media_type, tmdb_id)
         return {"status": "success"}

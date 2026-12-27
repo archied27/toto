@@ -1,7 +1,7 @@
 import { useEffect, useState, useRef } from "react";
 import { SearchBox } from "./components/SearchBox";
 import { SearchResults } from "./components/SearchResults";
-import { useSearch, type HomePageResult } from "./useMedia";
+import { useSearch, type HomePageResult, type WatchlistActions } from "./useMedia";
 import { useContinueWatching, useWatchlist } from "./useMedia";
 import type { MediaType } from "./components/MediaFilter";
 import { apiFetch } from "@/hooks/api";
@@ -28,7 +28,18 @@ export function MediaPage() {
     const estimatedPlayingRef = useRef<PlayingItem | null>(null);
     const { search, loading } = useSearch();
     const { continueWatching: continueWatchingData, loading: continueWatchingLoading } = useContinueWatching();
-    const { watchlist: watchlistData, loading: watchlistLoading } = useWatchlist();
+    const {
+        watchlist: watchlistData,
+        loading: watchlistLoading,
+        addToWatchlist,
+        removeFromWatchlist,
+        checkWatchlistStatus,
+    } = useWatchlist();
+    const watchlistActions: WatchlistActions = {
+        addToWatchlist,
+        removeFromWatchlist,
+        checkWatchlistStatus,
+    };
 
     const refreshPlaying = async () => {
         try {
@@ -132,9 +143,9 @@ export function MediaPage() {
             {detailView ? (
                 // Show only the detail view when an item is selected
                 detailView.type === "movie" ? (
-                    <MovieDetails movieId={detailView.id} close={() => setDetailView(null)} />
+                    <MovieDetails movieId={detailView.id} close={() => setDetailView(null)} watchlistActions={watchlistActions} />
                 ) : (
-                    <SeriesDetails seriesId={detailView.id} close={() => setDetailView(null)} />
+                    <SeriesDetails seriesId={detailView.id} close={() => setDetailView(null)} watchlistActions={watchlistActions} />
                 )
             ) : (
                 <>
@@ -154,7 +165,14 @@ export function MediaPage() {
                         />
                     )}
                     {results.length > 0 ? (
-                        <SearchResults setSearchVisible={setSearchVisible} results={results} query={searchQuery} mediaType={mediaType} onMediaTypeChange={handleMediaTypeChange} />
+                        <SearchResults
+                            setSearchVisible={setSearchVisible}
+                            results={results}
+                            query={searchQuery}
+                            mediaType={mediaType}
+                            onMediaTypeChange={handleMediaTypeChange}
+                            watchlistActions={watchlistActions}
+                        />
                     ) : !(searchVisible && searchQuery.trim() !== "") ? (
                         <>
                             <ContinueWatchingSection

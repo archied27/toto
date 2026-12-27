@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { X, Play, Cast, Plus, Check } from "lucide-react";
-import { useGetMovieDetails, type MovieDetails, useWatchlist } from "../useMedia";
+import { useGetMovieDetails, type MovieDetails, type WatchlistActions } from "../useMedia";
 import { getReleaseTypeDescription, useDominantColor } from "../utils";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
@@ -8,12 +8,16 @@ import { Card, CardContent } from "@/components/ui/card";
 import { apiFetch } from "@/hooks/api";
 import { MediaAgentPicker, type MediaAgent } from "./MediaAgentPicker";
 
-export function MovieDetails({ movieId, close }: { movieId: number; close?: () => void }) {
+export function MovieDetails({ movieId, close, watchlistActions }: {
+    movieId: number;
+    close?: () => void;
+    watchlistActions: WatchlistActions;
+}) {
     const { getMovieDetails, loading } = useGetMovieDetails(movieId);
+    const { checkWatchlistStatus, addToWatchlist, removeFromWatchlist } = watchlistActions;
     const [movieDetails, setMovieDetails] = useState<MovieDetails | null>(null);
     const [pickerOpen, setPickerOpen] = useState(false);
     const [streaming, setStreaming] = useState(false);
-    const { checkWatchlistStatus, addToWatchlist, removeFromWatchlist } = useWatchlist();
     const [inWatchlist, setInWatchlist] = useState(false);
     const [watchlistLoading, setWatchlistLoading] = useState(false);
 

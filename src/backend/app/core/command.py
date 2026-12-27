@@ -9,7 +9,7 @@ from fastapi.encoders import jsonable_encoder
 
 from app.ai.intent_classsifier import IntentSimilarityModel
 from app.schemas.base_command import BaseCommand, MatchResult, CommandResult
-from app.ai.llm import Extractor, GeneralLLM, TOOL_SYSTEM_PROMPT, build_tool_index, build_tools, tool_status_text
+from app.ai.llm import Extractor, GeneralLLM, TOOL_SYSTEM_PROMPT_MOBILE, build_tool_index, build_tools, tool_status_text
 
 import json
 import logging
@@ -118,7 +118,7 @@ class CommandRouter:
         
     async def _llm_stream(self, raw: str, history: list[dict] | None = None):
         messages = [
-            {"role": "system", "content": TOOL_SYSTEM_PROMPT},
+            {"role": "system", "content": TOOL_SYSTEM_PROMPT_MOBILE},
             *(history or []),
             {"role": "user", "content": raw},
         ]

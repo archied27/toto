@@ -1,11 +1,18 @@
 import { useState } from "react";
-import type { HomePageResult } from "../useMedia";
+import type { HomePageResult, WatchlistActions } from "../useMedia";
 import { MovieDetails } from "./MovieDetails";
 import { SeriesDetails } from "./SeriesDetails";
 import { getReleaseTypeDescription } from "../utils";
 import MediaFilter, { type MediaType } from "./MediaFilter";
 
-export function SearchResults({ results, setSearchVisible, query, mediaType, onMediaTypeChange }: { results: HomePageResult[]; setSearchVisible: (visible: boolean) => void; query: string; mediaType: MediaType; onMediaTypeChange: (type: MediaType) => void }) {
+export function SearchResults({ results, setSearchVisible, query, mediaType, onMediaTypeChange, watchlistActions }: {
+    results: HomePageResult[];
+    setSearchVisible: (visible: boolean) => void;
+    query: string;
+    mediaType: MediaType;
+    onMediaTypeChange: (type: MediaType) => void;
+    watchlistActions: WatchlistActions;
+}) {
     const [mediaSelected, setMediaSelected] = useState<number | null>(null);
     const [mediaSelectedType, setMediaSelectedType] = useState<"movie" | "series" | null>(null);
 
@@ -15,7 +22,8 @@ export function SearchResults({ results, setSearchVisible, query, mediaType, onM
                     close={() => {
                         setMediaSelected(null)
                         setSearchVisible(true)
-                    }} />;
+                    }}
+                    watchlistActions={watchlistActions} />;
         }
 
         if (mediaSelectedType === "series") {
@@ -23,7 +31,8 @@ export function SearchResults({ results, setSearchVisible, query, mediaType, onM
                     close={() => {
                         setMediaSelected(null)
                         setSearchVisible(true)
-                    }} />;
+                    }}
+                    watchlistActions={watchlistActions} />;
         }
     }
 

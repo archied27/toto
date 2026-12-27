@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useGetSeriesDetails, type FullSeriesDetails, type SeasonDetails, useWatchlist } from "../useMedia";
+import { useGetSeriesDetails, type FullSeriesDetails, type SeasonDetails, type WatchlistActions } from "../useMedia";
 import { isEpisodeAvailable, formatDuration, useDominantColor } from "../utils";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
@@ -9,14 +9,18 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/compon
 import { apiFetch } from "@/hooks/api";
 import { MediaAgentPicker, type MediaAgent } from "./MediaAgentPicker";
 
-export function SeriesDetails({ seriesId, close }: { seriesId: number; close?: () => void }) {
+export function SeriesDetails({ seriesId, close, watchlistActions }: {
+    seriesId: number;
+    close?: () => void;
+    watchlistActions: WatchlistActions;
+}) {
     const { getSeriesDetails, loading } = useGetSeriesDetails(seriesId);
+    const { checkWatchlistStatus, addToWatchlist, removeFromWatchlist } = watchlistActions;
     const [seriesDetails, setSeriesDetails] = useState<FullSeriesDetails | null>(null);
     const [selectedSeason, setSelectedSeason] = useState<SeasonDetails | null>(null);
     const [pickerOpen, setPickerOpen] = useState(false);
     const [pendingEpisode, setPendingEpisode] = useState<{ season: number; episode: number; startSeconds?: number } | null>(null);
     const [streaming, setStreaming] = useState(false);
-    const { checkWatchlistStatus, addToWatchlist, removeFromWatchlist } = useWatchlist();
     const [inWatchlist, setInWatchlist] = useState(false);
     const [watchlistLoading, setWatchlistLoading] = useState(false);
 
