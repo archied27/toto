@@ -2,12 +2,12 @@ import { CheckIcon, LoaderCircleIcon, WrenchIcon } from "lucide-react";
 import type { ComponentType } from "react";
 import { Card } from "./ui/card";
 import { MarkdownRenderer } from "./MarkdownRenderer";
-import { plugins } from "@/plugins";
+import { pluginRegistry } from "@/plugins";
 
 // Each plugin owns the icon shown for its tool calls (e.g. tasks -> list
 // check, web -> globe). Unknown plugin ids fall back to a wrench.
 const PLUGIN_ICONS: Record<string, ComponentType<{ className?: string }>> =
-  Object.fromEntries(plugins.map((p) => [p.id, p.icon]));
+  Object.fromEntries(pluginRegistry.listPlugins().map((p) => [p.id, p.icon]));
 
 // Keep the tool-call list bounded — only the most recent few show, since the
 // older lines scroll out of sight rather than clutter the answer.

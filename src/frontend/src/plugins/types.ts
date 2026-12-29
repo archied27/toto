@@ -19,6 +19,7 @@ export interface PluginManifest {
   navigation?: PluginNavigationMetadata
   dashboard?: PluginDashboardMetadata
   capabilities?: string[]
+  color?: string
   icon: ComponentType<{ className?: string }>
   page: ComponentType
   widgets: {

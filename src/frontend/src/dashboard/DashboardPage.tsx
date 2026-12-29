@@ -4,21 +4,19 @@ import IdleClock from "./IdleClock";
 import { useEffect, useState, type ReactNode } from "react";
 import { useWeather } from "@/plugins/weather/useWeather";
 import { useDashboard, type DashboardSlot } from "@/hooks/useDashboard";
-import { plugins } from "@/plugins";
+import { pluginRegistry } from "@/plugins";
 
 export interface WidgetSlot {
   id: string;
   component: ReactNode;
 }
 
-const pluginMap = Object.fromEntries(plugins.map((p) => [p.id, p]));
-
 export function resolveSlot(
   slot: DashboardSlot | null,
   size: "hero" | "wide" | "small"
 ): WidgetSlot | null {
   if (!slot?.id) return null;
-  const plugin = pluginMap[slot.id];
+  const plugin = pluginRegistry.get(slot.id)?.manifest;
   const Component = plugin?.widgets[size];
   if (!Component) return null;
   return { id: slot.id, component: <Component /> };

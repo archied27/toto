@@ -3,15 +3,13 @@ import { useWeather } from "@/plugins/weather/useWeather";
 import { type DashboardSlot, useDashboard } from "@/hooks/useDashboard";
 import { type WidgetSlot } from "./DashboardPage";
 import { weatherIcon } from "@/plugins/weather/utils";
-import { plugins } from "@/plugins";
-
-const pluginMap = Object.fromEntries(plugins.map((p) => [p.id, p]));
+import { pluginRegistry } from "@/plugins";
 
 function resolveCompanionSlot(
   slot: DashboardSlot | null
 ): WidgetSlot | null {
   if (!slot?.id) return null;
-  const plugin = pluginMap[slot.id];
+  const plugin = pluginRegistry.get(slot.id)?.manifest;
 
   // Try companion widget first, then fall back to hero
   const Component = plugin?.widgets.companion || plugin?.widgets.hero;

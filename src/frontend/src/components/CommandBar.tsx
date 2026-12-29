@@ -17,6 +17,7 @@ import {
   ZapIcon,
   LoaderCircleIcon,
   XIcon,
+  SparklesIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -73,12 +74,16 @@ async function* readStreamEvents(
 export default function CommandBar({
   onClose,
   longComponent,
+  embedded = false,
+  onNavigate,
 }: {
   onClose: () => void;
   longComponent?: React.ReactNode;
+  embedded?: boolean;
+  onNavigate?: (pageId: string, params?: Record<string, unknown>) => void;
 }) {
   // Show close button only in companion mode (when longComponent is provided)
-  const isCompanionMode = !!longComponent;
+  const isCompanionMode = !embedded && !!longComponent;
   const [searchTerm, setSearchTerm] = useState("");
   const [result, setResult] = useState<CommandResult | null>(null);
   const [streaming, setStreaming] = useState<{
@@ -187,8 +192,11 @@ export default function CommandBar({
         } else if (event.type === "result") {
           const r = event.result;
           if (r.action === "navigate" && r.data?.navigate_to) {
-            navigate(r.data.navigate_to, r.data?.params);
-            onClose();
+            const navigateTo = r.data.navigate_to as string;
+            const params = r.data?.params as Record<string, unknown> | undefined;
+            if (onNavigate) onNavigate(navigateTo, params)
+            else navigate(navigateTo, params);
+            if (!embedded) onClose();
             return;
           }
           if (r.success && r.action === "LLM_RESPONSE") {
@@ -215,8 +223,20 @@ export default function CommandBar({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col justify-between bg-background text-foreground pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
-      <div className="flex-1 overflow-y-auto px-4 {isCompanionMode ? 'pt-2' : 'pt-4'}">
+    <div
+      className={
+        embedded
+          ? "flex h-full min-h-0 flex-col bg-transparent text-foreground"
+          : "fixed inset-0 z-50 flex flex-col justify-between bg-background text-foreground pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]"
+      }
+    >
+      <div
+        className={
+          embedded
+            ? "min-h-0 flex-1 overflow-y-auto px-3 pb-3"
+            : `flex-1 overflow-y-auto px-4 ${isCompanionMode ? 'pt-2' : 'pt-4'}`
+        }
+      >
         {/* Close button in companion mode only */}
         {isCompanionMode && (
           <div className="flex justify-end items-start mb-2">
@@ -270,12 +290,32 @@ export default function CommandBar({
             content={streaming.content}
           />
         ) : !pendingWrite ? (
-          <div className="flex flex-col h-full">
-            <div className="h-[10%] opacity-80">{longComponent}</div>
-          </div>
+          embedded ? (
+            <div className="flex h-full items-center justify-center px-5">
+              <div className="max-w-sm text-center">
+                <div className="mx-auto mb-4 flex size-14 items-center justify-center rounded-[1.25rem] border border-violet-300/15 bg-violet-400/10 text-violet-300 shadow-[0_18px_50px_-24px_rgba(139,92,246,0.55)]">
+                  <SparklesIcon className="size-6" />
+                </div>
+                <p className="text-lg font-semibold">Toto is ready</p>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  Ask a question, manage your day, or use connected tools.
+                </p>
+              </div>
+            </div>
+          ) : (
+            <div className="flex flex-col h-full">
+              <div className="h-[10%] opacity-80">{longComponent}</div>
+            </div>
+          )
         ) : null}
       </div>
-      <div className="pb-16 pt-10 px-4 flex items-end gap-2">
+      <div
+        className={
+          embedded
+            ? "shrink-0 px-3 pb-3 pt-2 flex items-end gap-2"
+            : "pb-16 pt-10 px-4 flex items-end gap-2"
+        }
+      >
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <button

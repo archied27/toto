@@ -1,5 +1,5 @@
 import DashboardPage from "@/dashboard/DashboardPage";
-import { plugins } from "@/plugins";
+import { pluginRegistry } from "@/plugins";
 
 export interface AppPage {
   id: string;
@@ -9,6 +9,8 @@ export interface AppPage {
 export const pageRegistry: Record<string, React.ComponentType> = {
   dashboard: DashboardPage,
   ...Object.fromEntries(
-    plugins.map(plugin => [plugin.id, plugin.page])
+    pluginRegistry.listNavigable()
+      .map(definition => [definition.manifest.id, definition.page])
+      .filter((entry): entry is [string, React.ComponentType] => Boolean(entry[1]))
   ),
 };

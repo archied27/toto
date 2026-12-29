@@ -1,6 +1,4 @@
 import { useEffect, useMemo, useState } from 'react'
-import SwipeNavigator from './components/SwipeNavigator'
-import DotsIndicator from './components/DotsIndicator'
 import { WebSocketProvider } from './hooks/WebSocketContext'
 import { NavigationProvider, useNavigation } from './hooks/NavigationContext'
 import CommandBar from './components/CommandBar'
@@ -11,12 +9,44 @@ import { type WidgetSlot, resolveSlot } from './dashboard/DashboardPage'
 import { useDashboard } from './hooks/useDashboard'
 import { useOrientation } from './hooks/useOrientation'
 import CompanionMode from './dashboard/CompanionMode'
+import PluginPageUnavailable from './components/PluginPageUnavailable'
+import AppShell from './components/AppShell'
+import type { TopLevelDestination } from './components/BottomNavigation'
+import PlanDestination from './components/PlanDestination'
+import LibraryDestination from './components/LibraryDestination'
+import TotoDestination from './components/TotoDestination'
+import PageShell from './components/PageShell'
+
+const DESTINATION_STORAGE_KEY = 'toto.top-level-destination'
+
+function readDestination(): TopLevelDestination {
+  const hashDestination = window.location.hash.replace(/^#/, '')
+  if (hashDestination.startsWith('library/')) {
+    return 'library'
+  }
+  if (['home', 'plan', 'library', 'toto'].includes(hashDestination)) {
+    return hashDestination as TopLevelDestination
+  }
+  const stored = sessionStorage.getItem(DESTINATION_STORAGE_KEY)
+  return stored && ['home', 'plan', 'library', 'toto'].includes(stored)
+    ? stored as TopLevelDestination
+    : 'home'
+}
 
 function AppInner({ pages }: { pages: AppPage[] }) {
-  const { currentIndex, navigate } = useNavigation()
+  useNavigation()
   const { slots } = useDashboard()
   const orientation = useOrientation()
   const [longSlot, setLongSlot] = useState<WidgetSlot | null>(null);
+  const [destination, setDestination] = useState<TopLevelDestination>(readDestination)
+  const [activeLibraryPluginId, setActiveLibraryPluginId] = useState<string | undefined>(
+    () => {
+      const hash = window.location.hash.replace(/^#/, '')
+      return hash.startsWith('library/')
+        ? hash.slice('library/'.length)
+        : undefined
+    },
+  )
 
   useEffect(() => {
     const resolvedLongSlot = resolveSlot(slots.hero, "wide");
@@ -33,6 +63,18 @@ function AppInner({ pages }: { pages: AppPage[] }) {
   }, [])
 
   useEffect(() => {
+    const handleHashChange = () => {
+      const hash = window.location.hash.replace(/^#/, '')
+      setDestination(readDestination())
+      setActiveLibraryPluginId(
+        hash.startsWith('library/') ? hash.slice('library/'.length) : undefined,
+      )
+    }
+    window.addEventListener('hashchange', handleHashChange)
+    return () => window.removeEventListener('hashchange', handleHashChange)
+  }, [])
+
+  useEffect(() => {
     if (!isCommandBar) return
 
     const handleEscape = (event: KeyboardEvent) => {
@@ -45,24 +87,34 @@ function AppInner({ pages }: { pages: AppPage[] }) {
     return () => window.removeEventListener('keydown', handleEscape)
   }, [isCommandBar])
 
-  const pageIds = pages.map(page => page.id)
+  const homePage = useMemo(
+    () => pages.find(page => page.id === 'dashboard'),
+    [pages],
+  )
+  const HomeComponent = homePage?.component
 
   const anyOverlayOpen = isCommandBar || isAgentTools
   const isLandscape = orientation === 'landscape'
-  const isDashboardPage = pages[currentIndex]?.id === 'dashboard'
-
-  // Tap: open CommandBar if nothing's open, otherwise close whatever IS open
-  const handleTap = () => {
-    if (isAgentTools) {
-      setIsAgentTools(false)
-      return
-    }
-    setIsCommandBar(prev => !prev)
+  const handleDestinationChange = (next: TopLevelDestination) => {
+    if (next !== 'library') setActiveLibraryPluginId(undefined)
+    setDestination(next)
+    sessionStorage.setItem(DESTINATION_STORAGE_KEY, next)
+    window.history.replaceState(null, '', `#${next}`)
   }
 
-  // Swipe up: open AgentToolsPanel (closing CommandBar if it was open)
-  const handleSwipeUp = () => {
-    if (isAgentTools) return // already open, nothing to do
+  const openLibraryPlugin = (pluginId: string) => {
+    setDestination('library')
+    setActiveLibraryPluginId(pluginId)
+    sessionStorage.setItem(DESTINATION_STORAGE_KEY, 'library')
+    window.history.replaceState(null, '', `#library/${pluginId}`)
+  }
+
+  const closeLibraryPlugin = () => {
+    setActiveLibraryPluginId(undefined)
+    window.history.replaceState(null, '', '#library')
+  }
+
+  const openAgentTools = () => {
     setIsCommandBar(false)
     setIsAgentTools(true)
   }
@@ -75,32 +127,49 @@ function AppInner({ pages }: { pages: AppPage[] }) {
       {isAgentTools && (
         <AgentToolsPanel onClose={() => setIsAgentTools(false)} open={isAgentTools} />
       )}
-      <div
-        className={`min-h-0 flex-1 transition-[filter] duration-300 ease-in-out
-        ${isDashboardPage && !isLandscape ? 'pb-12' : ''}
-        ${anyOverlayOpen ? 'blur-sm brightness-50 pointer-events-none select-none' : ''}`}
-      >
+      <div className={`min-h-0 flex-1 transition-[filter] duration-300 ease-in-out ${anyOverlayOpen ? 'blur-sm brightness-50 pointer-events-none select-none' : ''}`}>
         {isLandscape ? (
           <CompanionMode />
         ) : (
-          <SwipeNavigator
-            pages={pages}
-            currentIndex={currentIndex}
-            onPageChange={(index) => navigate(pageIds[index])}
-          />
+          <AppShell
+            activeDestination={destination}
+            onDestinationChange={handleDestinationChange}
+          >
+            {destination === 'home' && (
+              <PageShell>
+                {HomeComponent ? <HomeComponent /> : <PluginPageUnavailable />}
+              </PageShell>
+            )}
+            {destination === 'plan' && <PlanDestination />}
+            {destination === 'library' && (
+              <LibraryDestination
+                activePluginId={activeLibraryPluginId}
+                activePlugin={
+                  activeLibraryPluginId
+                    ? pages.find(page => page.id === activeLibraryPluginId)?.component
+                    : undefined
+                }
+                onOpenPlugin={openLibraryPlugin}
+                onClosePlugin={closeLibraryPlugin}
+              />
+            )}
+            {destination === 'toto' && (
+              <TotoDestination
+                onOpenTools={openAgentTools}
+                onNavigate={openLibraryPlugin}
+              />
+            )}
+          </AppShell>
         )}
       </div>
-      {!isLandscape && (
-        <DotsIndicator
-          currentIndex={currentIndex}
-          total={pages.length}
-          isCommandBar={anyOverlayOpen}
-          onClick={handleTap}
-          onSwipeUp={handleSwipeUp}
-        />
-      )}
     </div>
   )
+}
+
+function unavailablePluginPage(pluginId: string) {
+  return function UnavailablePluginPage() {
+    return <PluginPageUnavailable pluginId={pluginId} />
+  }
 }
 
 function AppContent() {
@@ -111,13 +180,15 @@ function AppContent() {
       backendPages
         .map(page => ({
           id: page.id,
-          component: pageRegistry[page.id],
+          component: pageRegistry[page.id] ?? unavailablePluginPage(page.id),
         }))
         .filter((page): page is AppPage => page.component !== undefined),
     [backendPages]
   )
-
-  const pageIds = pages.map(page => page.id)
+  const pageIds = useMemo(
+    () => pages.filter(page => page.id !== 'dashboard').map(page => page.id),
+    [pages],
+  )
 
   return (
     <NavigationProvider pageIds={pageIds}>

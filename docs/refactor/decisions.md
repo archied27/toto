@@ -26,3 +26,43 @@
 - Companion Mode is represented through optional dashboard metadata and remains
   independent of plugin navigation and capability availability.
 - Existing plugin IDs and routes remain unchanged.
+
+## Stage 2 decisions
+
+- Frontend plugin definitions are registered once through `pluginRegistry`.
+- The registry owns lookup operations for pages, navigation metadata, widgets,
+  commands, and icons.
+- Backend metadata is never used as executable frontend code.
+- Unknown or missing plugin pages render a controlled unavailable state.
+- Existing direct plugin routes remain plugin-ID paths.
+- Companion and dashboard widget resolution continue to use the central registry.
+
+## Stage 3 decisions
+
+- Top-level destinations are Home, Plan, Library, and Toto.
+- Home owns the existing dashboard page.
+- Library owns the existing plugin-page swipe navigator during this stage.
+- Plan is a shell-compatible destination; unified aggregation begins later.
+- Toto promotes the existing command and agent-tool surfaces into a destination.
+- Landscape orientation continues to use Companion Mode.
+- Plugin pages do not add duplicate bottom navigation.
+- Destination state uses hash and session storage for normal transitions.
+
+## Stage 4 decisions
+
+- Stage 4 folder placement is a frontend static temporary source.
+- Folder placement does not affect plugin registration or backend capabilities.
+- Favourites and recent plugins use localStorage.
+- Opening a plugin renders its existing registered page directly inside the
+  shared shell.
+- Library plugin links use `#library/<plugin-id>` hash state.
+
+## Stage 2 decisions
+
+- Frontend plugin definitions are registered once through `pluginRegistry`.
+- The registry owns lookup operations for pages, navigation metadata, widgets,
+  commands, and icons.
+- Backend metadata is never used as executable frontend code.
+- Unknown or missing plugin pages render a controlled unavailable state.
+- Existing direct plugin routes remain plugin-ID paths.
+- Companion and dashboard widget resolution continue to use the central registry.
