@@ -57,12 +57,22 @@
   shared shell.
 - Library plugin links use `#library/<plugin-id>` hash state.
 
-## Stage 2 decisions
+## Stage 5 decisions
 
-- Frontend plugin definitions are registered once through `pluginRegistry`.
-- The registry owns lookup operations for pages, navigation metadata, widgets,
-  commands, and icons.
-- Backend metadata is never used as executable frontend code.
-- Unknown or missing plugin pages render a controlled unavailable state.
-- Existing direct plugin routes remain plugin-ID paths.
-- Companion and dashboard widget resolution continue to use the central registry.
+- `PluginRegistry` is the in-memory source of plugin instances and lifecycle
+  status.
+- Optional plugin startup failures mark only that plugin degraded or errored;
+  unrelated plugins continue initializing.
+- Routes are mounted once and plugin shutdown saves state through the retained
+  instance, not by reloading the plugin.
+- `/plugins` and `/plugins/{plugin_id}` expose read-only registry metadata.
+
+## Stage 6 decisions
+
+- Library folders and placements use core SQLite tables.
+- Default folders and placements are seeded once, only when no folders exist.
+- Deleting a non-empty folder is rejected; placements must be moved or removed
+  first.
+- A plugin may appear in multiple folders through composite placement keys.
+- Saved placements for unavailable plugins remain removable.
+- Favourites and recent opens use core plugin preference records.

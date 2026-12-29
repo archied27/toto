@@ -13,6 +13,8 @@ from app.core.background_worker import BackgroundWorker
 from app.core.websocket_manager import WebSocketManager
 from app.services.dashboard.dashboard_service import DashboardService
 from app.services.pages.pages_service import PageService
+from app.services.library.library_service import LibraryService
+from app.services.library.routes import LibraryRouter
 from app.db.manager import DBManager
 from app.core.core import Core
 from app.core.command import router as CommandRouter, resolve_write
@@ -56,6 +58,9 @@ async def lifespan(app: FastAPI):
 
     plugin_manager = PluginManager(core, app, ws_manager)
     await plugin_manager.register_plugins()
+    library_service = LibraryService(db_manager, plugin_manager)
+    await library_service.setup()
+    app.include_router(LibraryRouter(library_service).router)
 
     # Agent registry for device-agent coordination
     CommandRouter.set_agent_registry(agent_registry)
@@ -73,6 +78,8 @@ async def lifespan(app: FastAPI):
     app.state.pages_service = pages
     app.state.agent_registry = agent_registry
     app.state.push_notifications = push_notifications
+    app.state.plugin_manager = plugin_manager
+    app.state.library_service = library_service
 
     # load initial state for dashboard and pages
     await pages.update_pages()
@@ -103,6 +110,20 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+@app.get("/plugins")
+async def get_plugins():
+    """Read-only status and manifest registry for installed backend plugins."""
+    manager = getattr(app.state, "plugin_manager", None)
+    return {"plugins": manager.get_all_status() if manager else []}
+
+@app.get("/plugins/{plugin_id}")
+async def get_plugin(plugin_id: str):
+    manager = getattr(app.state, "plugin_manager", None)
+    status = manager.get_status(plugin_id) if manager else None
+    if status is None:
+        raise HTTPException(status_code=404, detail=f"Plugin '{plugin_id}' was not found")
+    return status
 
 @app.post("/command")
 async def handle_command(req: dict):

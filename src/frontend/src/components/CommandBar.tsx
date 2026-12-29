@@ -267,10 +267,10 @@ export default function CommandBar({
               <div
                 key={`${message.role}-${index}`}
                 className={cn(
-                  "rounded-xl px-3 py-2 text-sm",
+                  "rounded-2xl px-3.5 py-2.5 text-sm",
                   message.role === "user"
-                    ? "ml-8 bg-primary text-primary-foreground"
-                    : "mr-4 bg-muted"
+                    ? "ml-10 bg-primary/90 text-primary-foreground"
+                    : "mr-8 border border-border/70 bg-card"
                 )}
               >
                 {message.role === "assistant" ? (
@@ -291,15 +291,10 @@ export default function CommandBar({
           />
         ) : !pendingWrite ? (
           embedded ? (
-            <div className="flex h-full items-center justify-center px-5">
-              <div className="max-w-sm text-center">
-                <div className="mx-auto mb-4 flex size-14 items-center justify-center rounded-[1.25rem] border border-violet-300/15 bg-violet-400/10 text-violet-300 shadow-[0_18px_50px_-24px_rgba(139,92,246,0.55)]">
-                  <SparklesIcon className="size-6" />
-                </div>
-                <p className="text-lg font-semibold">Toto is ready</p>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  Ask a question, manage your day, or use connected tools.
-                </p>
+            <div className="flex h-full items-end px-3 pb-3">
+              <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                <SparklesIcon className="size-4 text-muted-foreground" />
+                <span>Ask about your day or start a task.</span>
               </div>
             </div>
           ) : (
@@ -312,7 +307,7 @@ export default function CommandBar({
       <div
         className={
           embedded
-            ? "shrink-0 px-3 pb-3 pt-2 flex items-end gap-2"
+            ? "shrink-0 px-3 pb-3 pt-2 flex items-end gap-2 border-t border-border/50"
             : "pb-16 pt-10 px-4 flex items-end gap-2"
         }
       >
@@ -357,8 +352,8 @@ export default function CommandBar({
         <div className="relative w-full">
           <Textarea
             ref={textareaRef}
-            className="text-foreground pr-10 leading-5 min-h-9 max-h-[calc(3_*_1.25rem_+_1rem_+_2px)] resize-none overflow-y-auto"
-            placeholder="Type a command..."
+            className="rounded-xl border-border/70 bg-card text-foreground pr-10 leading-5 min-h-10 max-h-[calc(3_*_1.25rem_+_1rem_+_2px)] resize-none overflow-y-auto"
+            placeholder="Ask Toto..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             onKeyDown={handleSubmit}
