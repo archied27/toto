@@ -13,6 +13,8 @@ class SpotifyPlaybackSlots(BaseModel):
 
 class SpotifyCommand(BaseCommand):
     name = "spotify"
+    label = "Spotify"
+    description = "Check the currently playing track and control Spotify playback."
 
     def __init__(self, plugin):
         self.plugin = plugin
@@ -32,6 +34,7 @@ class SpotifyCommand(BaseCommand):
                 description="show the song currently playing on Spotify",
                 type="read",
                 examples=["what is playing", "what song is playing", "show the current song"],
+                group="Playback",
             ),
             IntentSpec(
                 name="spotify_playback",
@@ -41,6 +44,7 @@ class SpotifyCommand(BaseCommand):
                 examples=["pause Spotify", "play Spotify", "skip this song", "go back a track"],
                 slots=SpotifyPlaybackSlots,
                 loading_msg="Controlling Spotify",
+                group="Playback",
             ),
         ]
 

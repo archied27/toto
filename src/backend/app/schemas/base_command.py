@@ -28,9 +28,12 @@ class IntentSpec:
     slots: Optional[type[BaseModel]] = None  # pydantic model if it needs extracted params
     slot_examples: Optional[list[tuple[str, dict]]] = None  # (example input, expected extracted dict)
     loading_msg: Optional[str] = None  # message to show while processing, if any
+    group: Optional[str] = None  # folder within the tool catalog
 
 class BaseCommand(ABC):
     name: str # e.g weather, tasks, etc.
+    label: str
+    description: str
 
     def get_intents(self) -> list[IntentSpec]: ...
 

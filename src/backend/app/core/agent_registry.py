@@ -5,9 +5,9 @@ This module enables the LLM to call tools hosted on external devices (laptop,
 phone, ESP32, etc.) that connect to the backend over a WebSocket. Devices
 dial out to the backend (NAT/mobile friendly); the backend never initiates.
 
-The registry tracks connected devices and their declared capabilities, merges
-device capabilities into the LLM tool list with a `device__{device_id}__{action}`
-prefix, and routes dispatches to the correct websocket.
+The registry tracks connected devices and their declared capabilities, exposes
+their folders and tool definitions to the LLM catalog with a
+`device__{device_id}__{action}` prefix, and routes dispatches to the correct websocket.
 
 Round-trip example:
 
@@ -401,23 +401,13 @@ class AgentRegistry:
     # Tool building
     # -----------------------------------------------------------------------
 
-    def build_tools(self) -> list[dict]:
-        """
-        Build OpenAI tool definitions for all connected devices.
-
-        This is called on every LLM request so device churn is reflected
-        without rebuilding the expensive plugin classifier.
-
-        Tool names are prefixed: device__{device_id}__{action}
-        Invalid tool names (per TOOL_NAME_RE) are skipped with a warning.
-        """
-        tools = []
+    def build_tool_sources(self) -> list[dict]:
+        """Build live catalog folders for connected devices and their tools."""
+        sources = []
         for device_id, device in self._devices.items():
+            tools = []
             for cap in device.capabilities:
-                # Build the prefixed tool name
                 tool_name = f"device__{device_id}__{cap.name}"
-
-                # Validate tool name
                 if not TOOL_NAME_RE.match(tool_name):
                     logger.warning(
                         "Skipping invalid tool name '%s' from device '%s'",
@@ -426,22 +416,50 @@ class AgentRegistry:
                     )
                     continue
 
-                tool = {
-                    "type": "function",
-                    "function": {
-                        "name": tool_name,
-                        "description": (
-                            f"[{device.display_name or device_id} - "
-                            f"{device.description}] {cap.description}"
-                            if device.description
-                            else f"[{device.display_name or device_id}] {cap.description}"
-                        ),
-                        "parameters": cap.parameters,
+                requires_confirmation = (
+                    cap.requires_confirmation or cap.write or cap.action_type == "write"
+                )
+                confirmation_note = (
+                    " User confirmation is required before this action runs."
+                    if requires_confirmation
+                    else ""
+                )
+                tools.append({
+                    "name": tool_name,
+                    "label": cap.name,
+                    "description": cap.description,
+                    "group": cap.group,
+                    "requires_confirmation": requires_confirmation,
+                    "definition": {
+                        "type": "function",
+                        "function": {
+                            "name": tool_name,
+                            "description": (
+                                f"[{device.display_name or device_id} - "
+                                f"{device.description}] {cap.description}"
+                                if device.description
+                                else f"[{device.display_name or device_id}] {cap.description}"
+                            ) + confirmation_note,
+                            "parameters": cap.parameters,
+                        },
                     },
-                }
-                tools.append(tool)
+                })
 
-        return tools
+            sources.append({
+                "device_id": device_id,
+                "label": device.display_name or device_id,
+                "description": device.description or f"Tools available on {device.display_name or device_id}.",
+                "tools": tools,
+            })
+        return sources
+
+    def build_tools(self) -> list[dict]:
+        """Build flat OpenAI tool definitions for connected devices."""
+        return [
+            tool["definition"]
+            for source in self.build_tool_sources()
+            for tool in source["tools"]
+        ]
 
 
 # ---------------------------------------------------------------------------

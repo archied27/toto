@@ -14,9 +14,25 @@ function ShowHabitsCommandResult() {
 
 export default {
     id: "habits",
+    name: "Habits",
+    description: "Build recurring habits and review streaks and completion history.",
+    version: "1",
     label: "Habits",
     icon: CalendarCheck2,
     page: HabitsPage,
+    navigation: { enabled: true, route: 'habits', defaultFolder: 'productivity' },
+    dashboard: {
+        enabled: true,
+        widgetIds: ['habits.hero', 'habits.small', 'habits.wide', 'habits.companion'],
+        companionEnabled: true,
+    },
+    capabilities: [
+        'habits.create_habit',
+        'habits.complete_habit',
+        'habits.undo_habit',
+        'habits.review_habits',
+        'habits.manage_habit',
+    ],
     widgets: {
         hero: HabitsHero,
         small: HabitsSmall,

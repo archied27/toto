@@ -1,4 +1,5 @@
 import type { ComponentType } from 'react'
+import type { PluginDashboardMetadata, PluginNavigationMetadata } from './contracts'
 
 export interface CommandResult {
   success: boolean
@@ -9,7 +10,15 @@ export interface CommandResult {
 
 export interface PluginManifest {
   id: string
+  /** Target display-name field. `label` remains supported for compatibility. */
+  name?: string
+  /** @deprecated Use `name`. */
   label: string
+  description: string
+  version: string
+  navigation?: PluginNavigationMetadata
+  dashboard?: PluginDashboardMetadata
+  capabilities?: string[]
   icon: ComponentType<{ className?: string }>
   page: ComponentType
   widgets: {

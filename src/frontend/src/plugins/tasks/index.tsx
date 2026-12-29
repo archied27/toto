@@ -6,9 +6,27 @@ import TasksPage from "./TasksPage";
 import { TasksHero, TasksLong, TasksSmall } from "./TasksWidgets";
 export default {
     id: 'tasks',
+    name: 'Tasks',
+    description: 'Manage tasks, lists, labels, due dates, and focus sessions.',
+    version: '1',
     label: 'Tasks',
     icon: ListChecksIcon,
     page: TasksPage,
+    navigation: { enabled: true, route: 'tasks', defaultFolder: 'productivity' },
+    dashboard: {
+        enabled: true,
+        widgetIds: ['tasks.hero', 'tasks.small', 'tasks.wide', 'tasks.companion'],
+        companionEnabled: true,
+    },
+    capabilities: [
+        'tasks.today_tasks',
+        'tasks.tomorrow_tasks',
+        'tasks.upcoming_tasks',
+        'tasks.add_task',
+        'tasks.reschedule_task',
+        'tasks.start_work',
+        'tasks.stop_work',
+    ],
     widgets: {
         hero: TasksHero,
         small: TasksSmall,

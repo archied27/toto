@@ -53,7 +53,8 @@ LLM is only invoked when the classifier is unsure or the user asks for it.
 One declarative object drives five consumers. An `IntentSpec`
 (`app/schemas/base_command.py`) carries `name`, `command_name`, `description`,
 `type` (`nav`/`read`/`write`), `examples`, `slots` (a pydantic model),
-`slot_examples`, and `loading_msg`. From a single spec the system derives:
+`slot_examples`, `loading_msg`, and an optional catalog `group`. From a single
+spec the system derives:
 
 - the **classifier's** training examples
 - the **extractor's** target schema (`slots.model_json_schema()`)
@@ -64,23 +65,40 @@ One declarative object drives five consumers. An `IntentSpec`
 - the **write gate** — `type == "write"` means the LLM needs explicit user
   confirmation before the tool executes
 
-At startup `register_plugin()` collects every plugin's intents. `_ensure_built()`
-builds `build_tools(plugins, ("read", "write"))` (the tool list, cached) and
-`build_tool_index()` (name → plugin+spec, so a tool call is executable). `nav`
-intents are excluded — navigating is a frontend concern.
+`BaseCommand` provides a curated catalog label and description; each
+`IntentSpec` can optionally name a group. `_ensure_built()` caches the plugin
+intent index (name → plugin+spec). The tool catalog is built for each LLM
+stream, including the currently connected device folders, so device churn is
+reflected without rebuilding the classifier. `nav` intents are excluded —
+navigating is a frontend concern.
+
+The first completion receives only `browse_tool_catalog`. Calling it without a
+folder ID lists plugin and connected-device folders; opening a returned folder
+lists its child groups and tool summaries. Only the actual function schemas
+directly inside the opened folder are supplied to the next completion. Tools
+in unopened folders remain unavailable, and opening another folder replaces
+the current active set. Catalog results contain summaries, not parameter
+schemas. The backend checks each call against the tool set supplied for that
+completion.
 
 ## The streaming tool loop
 
 `_llm_stream()` is the heart of the system:
 
-1. System prompt (`TOOL_SYSTEM_PROMPT`): call tools for live data, answer in
-   markdown starting at h2, no "Certainly!" filler, cap web search at 2 uses, and
-   finish with a short source summary ("Sources: …").
+1. System prompt (`TOOL_SYSTEM_PROMPT`): browse only relevant tool folders,
+   call tools for live data, answer in markdown starting at h2, no "Certainly!"
+   filler, cap web search at 2 uses, and finish with a short source summary
+   ("Sources: …").
 2. Stream chunks. **Tool calls arrive incrementally** — delta fragments accumulate
    per `tc.index` (`id`, `name`, `arguments`) as they stream.
 3. No tool calls → answer is complete, return.
-4. Otherwise append the reconstructed assistant `tool_calls` message, execute each
-   call, append the `tool` result message, and **loop** — up to `MAX_TOOL_ROUNDS = 10`.
+4. Otherwise append the reconstructed assistant `tool_calls` message, handle
+   catalog browsing or execute each call, append the `tool` result message, and
+   **loop** — up to `MAX_TOOL_ROUNDS = 5`.
+
+Catalog browsing emits the existing `tool_start`/`tool_end` events with a
+"Browsing available tools…" status. It updates the active function schemas for
+the next LLM round; browsing does not execute a plugin or device capability.
 
 Per executed tool:
 
@@ -130,16 +148,14 @@ unreliable at calendar math, so they're explicitly barred from doing it; slot
 examples reinforce the pattern. Formatting rules (e.g. task titles) live in slot
 descriptions, not the model's whims.
 
-## External devices (planned, not built)
+## Connected device tools
 
-The [agent tools panel plan](../plans/agent-tools-panel.md) describes the planned UI
-for tools exposed by connected devices (laptop, phone, ESP32) that dial **out** to
-the backend over `/agent/ws`. Key design decisions: the LLM tool list must be
-**recomputed live** from currently-connected devices (never cached); device
-capabilities get a `write` flag that flows through the **same confirm-write gate**
-as plugin writes; integrates additively into `CommandRouter` via a
-`device__{device}__{action}` naming scheme with request-id correlation for
-dispatch. Dependency-injected, no new deps.
+Connected devices dial out to the backend over `/agent/ws` and register their
+capabilities with `AgentRegistry`. Each LLM stream builds device source folders
+from the live registry; device tool names use the `device__{device}__{action}`
+prefix, and dispatch uses request-id correlation. Capability groups appear as
+folders, and write/confirmation flags use the same confirmation flow as plugin
+writes. Only tools in an opened device folder are supplied to the model.
 
 ## Architecture decisions, condensed
 
@@ -148,7 +164,7 @@ dispatch. Dependency-injected, no new deps.
 2. **Classifier-first, tools as fallback** — deterministic common path; LLM only
    when unsure or asked.
 3. **`IntentSpec` as the single source of truth** — one declarative object feeds
-   classifier, extractor, tool defs, status text, and the write gate.
+   classifier, extractor, tool defs, status text, grouping, and the write gate.
 4. **The LLM is disallowed from math/formatting it's bad at** — dates copied
    verbatim, titles formatted by instruction.
 5. **Writes are gated, reads are fire-and-forget** — `type` on the intent is the
@@ -157,15 +173,18 @@ dispatch. Dependency-injected, no new deps.
    confirmation share a single event vocabulary.
 7. **Plugins own their UI** — backend returns `{action, data}`; frontend manifests
    map action → React renderer.
-8. **Live recomputation** — tools/index rebuild lazily on plugin registration; the
-   device plan extends this to per-request live merging.
+8. **Live recomputation** — plugin intent indexes build lazily; device folders
+   are rebuilt from connected devices for each LLM stream, and only opened-folder
+   schemas are supplied to the model.
 
 ## File map
 
 - `app/core/command.py` — `CommandRouter`: routing, `_llm_stream` tool loop,
   write gate, SSE event emission.
 - `app/ai/llm.py` — `Extractor` (local slot extraction), `GeneralLLM` (cloud),
-  `intent_to_tool`/`build_tools`/`build_tool_index`/`tool_status_text`.
+  `build_tools`/`build_tool_index`/`tool_status_text`.
+- `app/ai/tool_catalog.py` — folder navigation, staged tool schemas, and
+  `intent_to_tool`.
 - `app/ai/intent_classsifier.py` — `IntentSimilarityModel` (sentence embeddings +
   cosine matching).
 - `app/schemas/base_command.py` — `IntentSpec`, `MatchResult`, `CommandResult`,

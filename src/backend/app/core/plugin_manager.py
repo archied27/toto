@@ -20,6 +20,7 @@ class PluginManager:
         self.app = app
         self.router = app.router
         self.ws_manager = ws_manager
+        self._plugin_manifests = {}
 
     async def register_plugins(self) -> None:
         """
@@ -36,6 +37,15 @@ class PluginManager:
                 await plugin.load_state()
                 if hasattr(plugin, "get_command"):
                     CommandRouter.register_plugin(plugin.get_command())
+                manifest = plugin.get_manifest()
+                self._plugin_manifests[manifest.id] = manifest
+
+    def get_plugin_manifests(self) -> list[dict]:
+        """Return validated, serializable plugin metadata for later registry APIs."""
+        return [
+            self._plugin_manifests[plugin_id].to_dict()
+            for plugin_id in sorted(self._plugin_manifests)
+        ]
 
 
     def add_router(self, plugin, name) -> None:

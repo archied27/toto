@@ -40,6 +40,8 @@ class HabitsCommand(BaseCommand):
     def __init__(self, controller: HabitsController):
         self.controller = controller
         self.name = "habits"
+        self.label = "Habits"
+        self.description = "Track recurring habits, review progress, and manage streaks."
 
     def get_intents(self) -> list[IntentSpec]:
         return [
@@ -47,18 +49,19 @@ class HabitsCommand(BaseCommand):
                        ["show habits", "open habits", "display my habits"]),
             IntentSpec("create_habit", "Create A Habit", "create a recurring habit", "write",
                        ["add gym on weekdays", "meditate every day", "create a habit to drink water"],
-                       CreateHabitSlots, loading_msg="Adding Habit"),
+                       CreateHabitSlots, loading_msg="Adding Habit", group="Manage habits"),
             IntentSpec("complete_habit", "Complete A Habit", "record a habit completion", "write",
                        ["I went to the gym", "mark meditation done", "I completed my habit"],
-                       HabitDateSlots, loading_msg="Recording Habit"),
+                       HabitDateSlots, loading_msg="Recording Habit", group="Manage habits"),
             IntentSpec("undo_habit", "Undo A Habit Completion", "undo a habit completion", "write",
                        ["I did not meditate yesterday", "undo gym yesterday"],
-                       HabitDateSlots, loading_msg="Updating Habit"),
+                       HabitDateSlots, loading_msg="Updating Habit", group="Manage habits"),
             IntentSpec("review_habits", "Review Habits", "review habit progress and streaks", "read",
-                       ["how are my habits doing", "show my streaks", "review habit progress"]),
+                       ["how are my habits doing", "show my streaks", "review habit progress"],
+                       group="Habit progress"),
             IntentSpec("manage_habit", "Manage A Habit", "pause, resume, or finish a habit", "write",
                        ["pause my gym habit", "resume meditation", "finish my 30 day challenge"],
-                       ManageHabitSlots, loading_msg="Updating Habit"),
+                       ManageHabitSlots, loading_msg="Updating Habit", group="Manage habits"),
         ]
 
     async def _find_one(self, name: str) -> tuple[object | None, CommandResult | None]:

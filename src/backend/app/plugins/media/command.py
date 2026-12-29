@@ -23,6 +23,8 @@ class MediaControlSlots(BaseModel):
 
 class MediaCommand(BaseCommand):
     name = "media"
+    label = "Media"
+    description = "Search movies and series, find unfinished shows, and control playback."
 
     def __init__(self, controller):
         self.controller = controller
@@ -44,6 +46,7 @@ class MediaCommand(BaseCommand):
                 examples=["find the film Dune", "search for Breaking Bad", "look up movies about space"],
                 slots=MediaSearchSlots,
                 loading_msg="Searching media",
+                group="Library",
             ),
             IntentSpec(
                 name="continue_watching",
@@ -51,6 +54,7 @@ class MediaCommand(BaseCommand):
                 description="show unfinished movies and series",
                 type="read",
                 examples=["what should I continue watching", "show my unfinished shows"],
+                group="Library",
             ),
             IntentSpec(
                 name="media_playback",
@@ -60,6 +64,7 @@ class MediaCommand(BaseCommand):
                 examples=["pause the movie", "resume playback", "play the show"],
                 slots=MediaControlSlots,
                 loading_msg="Controlling media",
+                group="Playback",
             ),
         ]
 

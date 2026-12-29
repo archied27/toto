@@ -122,6 +122,8 @@ class TasksCommand(BaseCommand):
     def __init__(self, controller: TasksController):
         self.controller = controller
         self.name = "tasks"
+        self.label = "Tasks"
+        self.description = "View and manage tasks, schedules, lists, and focus sessions."
 
     def get_intents(self) -> list[IntentSpec]:
         return [
@@ -138,6 +140,7 @@ class TasksCommand(BaseCommand):
                 description="show the list of tasks for today",
                 type="read",
                 examples=["show today's tasks", "what are my tasks today", "tasks for today"],
+                group="Task views",
             ),
             IntentSpec(
                 name="tomorrow_tasks",
@@ -145,6 +148,7 @@ class TasksCommand(BaseCommand):
                 description="show the list of tasks for tomorrow",
                 type="read",
                 examples=["show tomorrow's tasks", "what are my tasks tomorrow", "tasks for tomorrow"],
+                group="Task views",
             ),
             IntentSpec(
                 name="upcoming_tasks",
@@ -152,6 +156,7 @@ class TasksCommand(BaseCommand):
                 description="show the list of upcoming tasks (tasks due in the future)",
                 type="read",
                 examples=["show upcoming tasks", "what are my upcoming tasks", "tasks due in the future", "show tasks due"],
+                group="Task views",
             ),
             IntentSpec(
                 name="tasks_on_date",
@@ -166,6 +171,7 @@ class TasksCommand(BaseCommand):
                     "tasks on august 20",
                 ],
                 slots=TasksOnDateSlots,
+                group="Task views",
             ),
             IntentSpec(
                 name="tasks_in_date_range",
@@ -179,6 +185,7 @@ class TasksCommand(BaseCommand):
                     "what's coming up this week",
                 ],
                 slots=TasksDateRangeSlots,
+                group="Task views",
             ),
             IntentSpec(
                 name="overdue_tasks",
@@ -190,6 +197,7 @@ class TasksCommand(BaseCommand):
                     "which tasks did I miss",
                     "show my late tasks",
                 ],
+                group="Task views",
             ),
             IntentSpec(
                 name="tasks_by_list",
@@ -202,6 +210,7 @@ class TasksCommand(BaseCommand):
                     "what do I have in my shopping list",
                 ],
                 slots=TasksByListSlots,
+                group="Task views",
             ),
             IntentSpec(
                 name="tasks_by_label",
@@ -214,6 +223,7 @@ class TasksCommand(BaseCommand):
                     "list my work-tagged tasks",
                 ],
                 slots=TasksByLabelSlots,
+                group="Task views",
             ),
             IntentSpec(
                 name="get_completed_tasks",
@@ -228,6 +238,7 @@ class TasksCommand(BaseCommand):
                     "did I complete my essay yesterday",
                 ],
                 slots=CompletedTasksOnDateSlots,
+                group="Task views",
             ),
             IntentSpec(
                 name="add_task",
@@ -259,6 +270,7 @@ class TasksCommand(BaseCommand):
                      {"task_name": "AI Coursework", "description": "With Extra Details", "due_date": "Tomorrow", "todo_date": "Friday"}),
                 ],
                 loading_msg="Adding Task",
+                group="Task management",
             ),
             IntentSpec(
                 name="start_work",
@@ -272,6 +284,7 @@ class TasksCommand(BaseCommand):
                 ],
                 slots=AddTaskSlots,  # Reuse task name slot for simplicity
                 loading_msg="Starting Work",
+                group="Focus sessions",
             ),
             IntentSpec(
                 name="stop_work",
@@ -284,6 +297,7 @@ class TasksCommand(BaseCommand):
                     "finish working",
                 ],
                 loading_msg="Stopping Work",
+                group="Focus sessions",
             ),
             IntentSpec(
                 name="set_pomodoro_goal",
@@ -297,6 +311,7 @@ class TasksCommand(BaseCommand):
                 ],
                 slots=AddTaskSlots,  # Reuse task name slot and add a number slot for minutes
                 loading_msg="Setting Pomodoro Goal",
+                group="Focus sessions",
             ),
             IntentSpec(
                 name="pause_work",
@@ -310,6 +325,7 @@ class TasksCommand(BaseCommand):
                 ],
                 slots=AddTaskSlots,  # Reuse task name slot for simplicity
                 loading_msg="Pausing Work",
+                group="Focus sessions",
             ),
             IntentSpec(
                 name="show_add_task",
@@ -337,6 +353,7 @@ class TasksCommand(BaseCommand):
                     ("change the due date for ai coursework to friday", {"task_name": "AI Coursework", "date": "Friday", "date_type": "due"}),
                 ],
                 loading_msg="Rescheduling Task",
+                group="Task management",
             ),
         ]
 

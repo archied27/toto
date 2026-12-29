@@ -55,6 +55,8 @@ class WeatherCommand(BaseCommand):
     def __init__(self, controller: WeatherController):
         self.controller = controller
         self.name = "weather"
+        self.label = "Weather"
+        self.description = "Check current conditions, forecasts, and pollen levels."
 
     def get_intents(self) -> list[IntentSpec]:
         return [
@@ -71,6 +73,7 @@ class WeatherCommand(BaseCommand):
                 description="get current pollen/allergen levels in grains/m^3",
                 type="read",
                 examples=["pollen count", "how bad is pollen today", "grass pollen", "hayfever today", "pollen levels"],
+                group="Current conditions",
             ),
             IntentSpec(
                 name="show_current_weather",
@@ -78,6 +81,7 @@ class WeatherCommand(BaseCommand):
                 description="get current temperature and conditions",
                 type="read",
                 examples=["what's the weather", "weather today", "forecast today", "is it cold outside", "what's the weather today"],
+                group="Current conditions",
             ),
             IntentSpec(
                 name="forecast_for_date",
@@ -92,6 +96,7 @@ class WeatherCommand(BaseCommand):
                     "weather on monday",
                 ],
                 slots=ForecastDateSlots,
+                group="Forecasts",
             ),
             IntentSpec(
                 name="forecast_range",
@@ -105,6 +110,7 @@ class WeatherCommand(BaseCommand):
                     "forecast for next week",
                 ],
                 slots=ForecastRangeSlots,
+                group="Forecasts",
             ),
             IntentSpec(
                 name="pollen_forecast",
@@ -117,6 +123,7 @@ class WeatherCommand(BaseCommand):
                     "what's the grass pollen forecast",
                 ],
                 slots=PollenForecastSlots,
+                group="Forecasts",
             ),
         ]
 

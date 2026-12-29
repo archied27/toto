@@ -9,7 +9,8 @@ from fastapi.encoders import jsonable_encoder
 
 from app.ai.intent_classsifier import IntentSimilarityModel
 from app.schemas.base_command import BaseCommand, MatchResult, CommandResult
-from app.ai.llm import Extractor, GeneralLLM, TOOL_SYSTEM_PROMPT_MOBILE, build_tool_index, build_tools, tool_status_text
+from app.ai.llm import Extractor, GeneralLLM, TOOL_SYSTEM_PROMPT_MOBILE, build_tool_index, tool_status_text
+from app.ai.tool_catalog import DISCOVERY_TOOL_NAME, ToolCatalog
 
 import json
 import logging
@@ -59,9 +60,7 @@ class CommandRouter:
         self.general_llm = general_llm
         self.confidence_threshold = classifier_confidence_threshold
         self._built = False
-        self._tools: list[dict] = []
         self._tool_index: dict = {}
-        self._plugin_tools: list[dict] = []
         self._agent_registry: Optional["AgentRegistry"] = None
 
     def register_plugin(self, plugin: BaseCommand) -> None:
@@ -78,12 +77,8 @@ class CommandRouter:
     def _ensure_built(self):
         if not self._built:
             self.classifier.build(self.plugins)
-            self._plugin_tools = build_tools(self.plugins, intent_types=("read", "write"))
             self._tool_index = build_tool_index(self.plugins, intent_types=("read", "write"))
             self._built = True
-        # Always recompute device tools (devices connect/disconnect at runtime)
-        device_tools = self._agent_registry.build_tools() if self._agent_registry else []
-        self._tools = self._plugin_tools + device_tools
 
     async def _execute_tool(self, name: str, args: dict, raw: str) -> str:
         # Device tool?
@@ -117,6 +112,13 @@ class CommandRouter:
         return "\n".join(part for part in (result.response_text, payload) if part)
         
     async def _llm_stream(self, raw: str, history: list[dict] | None = None):
+        device_sources = (
+            self._agent_registry.build_tool_sources()
+            if self._agent_registry
+            else []
+        )
+        catalog = ToolCatalog(self.plugins, device_sources)
+        active_tools: list[dict] = []
         messages = [
             {"role": "system", "content": TOOL_SYSTEM_PROMPT_MOBILE},
             *(history or []),
@@ -124,12 +126,16 @@ class CommandRouter:
         ]
 
         for _ in range(MAX_TOOL_ROUNDS):
+            request_tools = catalog.tools_for_request(active_tools)
+            request_tool_names = {
+                tool["function"]["name"] for tool in request_tools
+            }
             tool_calls = {}
             content_parts = []
 
             async for chunk in self.general_llm.chat_stream(
                 messages=messages,
-                tools=self._tools,
+                tools=request_tools,
                 temperature=0.3,
             ):
                 if not chunk.choices:
@@ -193,125 +199,139 @@ class CommandRouter:
 
             # Execute every requested tool.
             for call in tool_calls.values():
-                try:
-                    args = json.loads(call["arguments"])
-                except json.JSONDecodeError:
-                    result = "Error: model produced invalid tool arguments."
+                tool_name = call["name"]
+                if tool_name == DISCOVERY_TOOL_NAME:
+                    yield {
+                        "type": "tool_start",
+                        "tool": tool_name,
+                        "plugin": "Tools",
+                        "status": "Browsing available tools…",
+                    }
+                    try:
+                        args = json.loads(call["arguments"])
+                        if not isinstance(args, dict):
+                            raise ValueError("tool arguments must be an object")
+                        folder_id = args.get("folder_id")
+                        if folder_id is not None and not isinstance(folder_id, str):
+                            raise ValueError("folder_id must be a string")
+                        listing = catalog.open_folder(folder_id)
+                        active_tools = catalog.tools_for_folder(folder_id)
+                        result = json.dumps(listing)
+                    except (json.JSONDecodeError, ValueError) as error:
+                        result = f"Error browsing tool catalog: {error}"
+                elif tool_name not in request_tool_names:
+                    result = f"Error: tool '{tool_name}' is not available in the currently opened folder."
                 else:
-                    spec_entry = self._tool_index.get(call["name"])
-                    spec = spec_entry[1] if spec_entry else None
-                    tool_name = call["name"]
-
-                    # Determine if this is a device tool
-                    is_device_tool = tool_name.startswith("device__")
-                    device_capability = None
-                    if is_device_tool and self._agent_registry:
-                        parts = tool_name.split("__", 2)
-                        if len(parts) == 3:
-                            _, device_id, action = parts
-                            device_capability = self._agent_registry.get_capability(device_id, action)
-
-                    # Plugin write intent
-                    if spec is not None and spec.type == "write":
-                        # --- write: pause the stream and wait for user
-                        # confirmation via POST /command/confirm-write ---
-                        token = uuid.uuid4().hex
-                        entry = _PendingWrite()
-                        _pending_writes[token] = entry
-
-                        yield {
-                            "type": "confirm_write",
-                            "token": token,
-                            "tool": call["name"],
-                            "title": spec.command_name,
-                            "args": args,
-                        }
-
-                        try:
-                            await asyncio.wait_for(
-                                entry.event.wait(), timeout=WRITE_CONFIRM_TIMEOUT
-                            )
-                            confirmed = entry.confirmed
-                        except asyncio.TimeoutError:
-                            confirmed = False
-                        finally:
-                            _pending_writes.pop(token, None)
-
-                        if confirmed:
-                            result = await self._execute_tool(
-                                call["name"], args, raw
-                            )
-                        else:
-                            result = (
-                                "The user declined this action. "
-                                "Do not claim that it was performed."
-                            )
-                    # Device tool with write capability
-                    elif (
-                        device_capability is not None
-                        and (
-                            device_capability.requires_confirmation
-                            or device_capability.write
-                        )
-                    ):
-                        token = uuid.uuid4().hex
-                        entry = _PendingWrite()
-                        _pending_writes[token] = entry
-
-                        yield {
-                            "type": "confirm_write",
-                            "token": token,
-                            "tool": tool_name,
-                            "title": device_capability.name,
-                            "args": args,
-                        }
-
-                        try:
-                            await asyncio.wait_for(
-                                entry.event.wait(), timeout=WRITE_CONFIRM_TIMEOUT
-                            )
-                            confirmed = entry.confirmed
-                        except asyncio.TimeoutError:
-                            confirmed = False
-                        finally:
-                            _pending_writes.pop(token, None)
-
-                        if confirmed:
-                            result = await self._execute_tool(tool_name, args, raw)
-                        else:
-                            result = (
-                                "The user declined this action. "
-                                "Do not claim that it was performed."
-                            )
+                    try:
+                        args = json.loads(call["arguments"])
+                        if not isinstance(args, dict):
+                            raise ValueError("tool arguments must be an object")
+                    except (json.JSONDecodeError, ValueError):
+                        result = "Error: model produced invalid tool arguments."
                     else:
-                        # --- read: execute immediately ---
-                        if spec_entry:
-                            plugin, spec = spec_entry
+                        spec_entry = self._tool_index.get(tool_name)
+                        spec = spec_entry[1] if spec_entry else None
 
-                            # Let the frontend know what is happening.
-                            yield {
-                                "type": "tool_start",
-                                "tool": call["name"],
-                                "plugin": plugin.name,
-                                "status": tool_status_text(spec),
-                            }
-                        elif is_device_tool and device_capability:
-                            # Device read tool
+                        # Determine if this is a device tool
+                        is_device_tool = tool_name.startswith("device__")
+                        device_capability = None
+                        if is_device_tool and self._agent_registry:
                             parts = tool_name.split("__", 2)
                             if len(parts) == 3:
-                                _, device_id, _ = parts
+                                _, device_id, action = parts
+                                device_capability = self._agent_registry.get_capability(device_id, action)
+
+                        # Plugin write intent
+                        if spec is not None and spec.type == "write":
+                            token = uuid.uuid4().hex
+                            entry = _PendingWrite()
+                            _pending_writes[token] = entry
+
+                            yield {
+                                "type": "confirm_write",
+                                "token": token,
+                                "tool": tool_name,
+                                "title": spec.command_name,
+                                "args": args,
+                            }
+
+                            try:
+                                await asyncio.wait_for(
+                                    entry.event.wait(), timeout=WRITE_CONFIRM_TIMEOUT
+                                )
+                                confirmed = entry.confirmed
+                            except asyncio.TimeoutError:
+                                confirmed = False
+                            finally:
+                                _pending_writes.pop(token, None)
+
+                            if confirmed:
+                                result = await self._execute_tool(tool_name, args, raw)
+                            else:
+                                result = (
+                                    "The user declined this action. "
+                                    "Do not claim that it was performed."
+                                )
+                        # Device tool with write capability
+                        elif (
+                            device_capability is not None
+                            and (
+                                device_capability.requires_confirmation
+                                or device_capability.write
+                                or device_capability.action_type == "write"
+                            )
+                        ):
+                            token = uuid.uuid4().hex
+                            entry = _PendingWrite()
+                            _pending_writes[token] = entry
+
+                            yield {
+                                "type": "confirm_write",
+                                "token": token,
+                                "tool": tool_name,
+                                "title": device_capability.name,
+                                "args": args,
+                            }
+
+                            try:
+                                await asyncio.wait_for(
+                                    entry.event.wait(), timeout=WRITE_CONFIRM_TIMEOUT
+                                )
+                                confirmed = entry.confirmed
+                            except asyncio.TimeoutError:
+                                confirmed = False
+                            finally:
+                                _pending_writes.pop(token, None)
+
+                            if confirmed:
+                                result = await self._execute_tool(tool_name, args, raw)
+                            else:
+                                result = (
+                                    "The user declined this action. "
+                                    "Do not claim that it was performed."
+                                )
+                        else:
+                            # --- read: execute immediately ---
+                            if spec_entry:
+                                plugin, spec = spec_entry
                                 yield {
                                     "type": "tool_start",
                                     "tool": tool_name,
-                                    "plugin": device_id,
-                                    "status": f"Using {device_id}…",
+                                    "plugin": plugin.name,
+                                    "status": tool_status_text(spec),
                                 }
+                            elif is_device_tool and device_capability:
+                                parts = tool_name.split("__", 2)
+                                if len(parts) == 3:
+                                    _, device_id, _ = parts
+                                    yield {
+                                        "type": "tool_start",
+                                        "tool": tool_name,
+                                        "plugin": device_id,
+                                        "status": f"Using {device_id}…",
+                                    }
 
-                        result = await self._execute_tool(
-                            call["name"],
-                            args,
-                            raw,
-                        )
+                            result = await self._execute_tool(tool_name, args, raw)
 
                 messages.append({
                     "role": "tool",

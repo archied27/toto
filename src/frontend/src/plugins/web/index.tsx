@@ -6,9 +6,15 @@ import type { PluginManifest } from "../types";
 // list can show the plugin's icon.
 export default {
     id: 'web',
+    name: 'Web',
+    description: 'Search the web for the assistant.',
+    version: '1',
     label: 'Web',
     icon: GlobeIcon,
     page: () => null,
+    navigation: { enabled: false },
+    dashboard: { enabled: false, companionEnabled: false },
+    capabilities: ['web.search'],
     widgets: {
         hero: null,
         small: null,

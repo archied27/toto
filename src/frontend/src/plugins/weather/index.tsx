@@ -9,9 +9,25 @@ import { WeatherCompanion } from "./components/WeatherCompanion";
 
 export default {
     id: 'weather',
+    name: 'Weather',
+    description: 'View current conditions, forecasts, UV, and pollen.',
+    version: '1',
     label: 'Weather',
     icon: CloudSunIcon,
     page: WeatherPage,
+    navigation: { enabled: true, route: 'weather', defaultFolder: 'environment' },
+    dashboard: {
+        enabled: true,
+        widgetIds: ['weather.companion'],
+        companionEnabled: true,
+    },
+    capabilities: [
+        'weather.show_current_weather',
+        'weather.forecast_for_date',
+        'weather.forecast_range',
+        'weather.show_pollen',
+        'weather.pollen_forecast',
+    ],
     widgets: {
         hero: null,
         small: null,

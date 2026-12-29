@@ -27,6 +27,8 @@ class WebCommand(BaseCommand):
     def __init__(self, controller: WebController):
         self.controller = controller
         self.name = "web"
+        self.label = "Web search"
+        self.description = "Search the web for current information, facts, and news."
 
     def get_intents(self) -> list[IntentSpec]:
         return [
